@@ -40,6 +40,11 @@ jobs:
       - name: Pirtûkxaneyan bistîne
         run: flutter pub get
 
+      - name: flutter_compass Gradle uyumluluğunu guncelle
+        run: |
+          COMPASS_GRADLE="$HOME/.pub-cache/hosted/pub.dev/flutter_compass-0.7.0/android/build.gradle"
+          sed -i 's/jcenter()/mavenCentral()/g' "$COMPASS_GRADLE"
+
       - name: Kodê analîz bike
         run: flutter analyze --no-fatal-infos
 
