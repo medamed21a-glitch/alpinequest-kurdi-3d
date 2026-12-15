@@ -86,6 +86,29 @@ jobs:
 
           for start, end in sorted(set(remove_ranges), reverse=True):
               text = text[:start] + text[end:]
+
+          while 'this.setup(' in text:
+              call_pos = text.index('this.setup(')
+              line_start = text.rfind('\n', 0, call_pos) + 1
+              paren_depth = 0
+              pos = call_pos
+              ended = False
+              while pos < len(text):
+                  char = text[pos]
+                  if char == '(':
+                      paren_depth += 1
+                  elif char == ')':
+                      paren_depth -= 1
+                      if paren_depth == 0:
+                          semicolon = text.find(';', pos)
+                          if semicolon >= 0:
+                              pos = semicolon + 1
+                              ended = True
+                          break
+                  pos += 1
+              if not ended:
+                  break
+              text = text[:line_start] + text[pos:]
           path.write_text(text)
           PY
 
