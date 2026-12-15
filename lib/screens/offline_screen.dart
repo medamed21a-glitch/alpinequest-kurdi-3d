@@ -45,20 +45,27 @@ class _OfflineScreenState extends State<OfflineScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.all(12),
-            child: FilledButton.icon(
-              onPressed: service.isLoading
-                  ? null
-                  : () => service.downloadRegion(
-                        name: 'Hewlêr ${service.regions.length + 1}',
-                        latitude: widget.latitude,
-                        longitude: widget.longitude,
-                      ),
-              icon: const Icon(Icons.download),
-              label: Text(
-                service.isLoading
-                    ? 'Daxistin...'
-                    : KurdishText.t('download'),
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FilledButton.icon(
+                  onPressed: service.isLoading
+                      ? null
+                      : () => service.saveRegion(
+                          name: 'Hewlêr ${service.regions.length + 1}',
+                          latitude: widget.latitude,
+                          longitude: widget.longitude,
+                        ),
+                  icon: const Icon(Icons.save),
+                  label: Text(KurdishText.t('save_region')),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  KurdishText.t('offline_limit'),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
             ),
           ),
           Expanded(
@@ -73,7 +80,8 @@ class _OfflineScreenState extends State<OfflineScreen> {
                         title: Text(region.name),
                         subtitle: Text(
                           'Z${region.zoomMin}-${region.zoomMax} • '
-                          '${(region.sizeBytes / 1048576).toStringAsFixed(1)} MB',
+                          '${region.latitude.toStringAsFixed(4)}, '
+                          '${region.longitude.toStringAsFixed(4)}',
                         ),
                         trailing: IconButton(
                           tooltip: KurdishText.t('delete'),

@@ -34,18 +34,25 @@ class _TracksScreenState extends State<TracksScreen> {
     final lat2 = b.lat * math.pi / 180;
     final deltaLat = (b.lat - a.lat) * math.pi / 180;
     final deltaLon = (b.lon - a.lon) * math.pi / 180;
-    final h = (math.sin(deltaLat / 2) * math.sin(deltaLat / 2)) +
-        (math.cos(lat1) * math.cos(lat2) *
-            math.sin(deltaLon / 2) * math.sin(deltaLon / 2));
+    final h =
+        (math.sin(deltaLat / 2) * math.sin(deltaLat / 2)) +
+        (math.cos(lat1) *
+            math.cos(lat2) *
+            math.sin(deltaLon / 2) *
+            math.sin(deltaLon / 2));
     return earthRadius * 2 * math.atan2(math.sqrt(h), math.sqrt(1 - h));
   }
 
   Future<void> _exportTrack(Track track) async {
     final directory = await getApplicationDocumentsDirectory();
-    final file = File('${directory.path}/${track.name.replaceAll(' ', '_')}.gpx');
+    final file = File(
+      '${directory.path}/${track.name.replaceAll(' ', '_')}.gpx',
+    );
     await file.writeAsString(GpxService.toGpx(const [], [track]));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(file.path)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(file.path)));
   }
 
   @override
@@ -60,25 +67,39 @@ class _TracksScreenState extends State<TracksScreen> {
                 final track = widget.tracks[index];
                 final distance = _distance(track);
                 return Card(
-                  margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  margin: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
                   child: Padding(
                     padding: const EdgeInsets.all(12),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(track.name, style: Theme.of(context).textTheme.titleMedium),
-                        Text('${KurdishText.t('distance')}: ${(distance / 1000).toStringAsFixed(2)} km'),
-                        Text('${KurdishText.t('route_points')}: ${track.points.length}'),
+                        Text(
+                          track.name,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        Text(
+                          '${KurdishText.t('distance')}: ${(distance / 1000).toStringAsFixed(2)} km',
+                        ),
+                        Text(
+                          '${KurdishText.t('route_points')}: ${track.points.length}',
+                        ),
                         Slider(
                           value: track.points.isEmpty
                               ? 0
-                              : (_playbackIndex.clamp(0, track.points.length - 1).toDouble()),
+                              : (_playbackIndex
+                                    .clamp(0, track.points.length - 1)
+                                    .toDouble()),
                           max: track.points.isEmpty
                               ? 1
                               : (track.points.length - 1).toDouble(),
                           onChanged: track.points.isEmpty
                               ? null
-                              : (value) => setState(() => _playbackIndex = value.toInt()),
+                              : (value) => setState(
+                                  () => _playbackIndex = value.toInt(),
+                                ),
                         ),
                         Align(
                           alignment: AlignmentDirectional.centerEnd,

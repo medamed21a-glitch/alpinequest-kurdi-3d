@@ -14,10 +14,12 @@ class WaypointsScreen extends StatefulWidget {
 
 class _WaypointsScreenState extends State<WaypointsScreen> {
   Future<void> _edit(int index) async {
-    final nameController =
-        TextEditingController(text: widget.waypoints[index].name);
-    final descriptionController =
-        TextEditingController(text: widget.waypoints[index].description);
+    final nameController = TextEditingController(
+      text: widget.waypoints[index].name,
+    );
+    final descriptionController = TextEditingController(
+      text: widget.waypoints[index].description,
+    );
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -31,7 +33,9 @@ class _WaypointsScreenState extends State<WaypointsScreen> {
             ),
             TextField(
               controller: descriptionController,
-              decoration: InputDecoration(labelText: KurdishText.t('description')),
+              decoration: InputDecoration(
+                labelText: KurdishText.t('description'),
+              ),
             ),
           ],
         ),

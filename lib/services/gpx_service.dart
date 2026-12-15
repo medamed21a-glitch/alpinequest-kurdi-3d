@@ -2,6 +2,7 @@ import 'dart:io';
 
 import '../models/track.dart';
 import '../models/waypoint.dart';
+import '../utils/localization.dart';
 
 class GpxData {
   final List<Waypoint> waypoints;
@@ -25,7 +26,10 @@ class GpxService {
     if (lowerName.endsWith('.csv')) {
       return GpxData(waypoints: _parseCsv(content), tracks: const []);
     }
-    return GpxData(waypoints: _parseSimpleXml(content).waypoints, tracks: const []);
+    return GpxData(
+      waypoints: _parseSimpleXml(content).waypoints,
+      tracks: const [],
+    );
   }
 
   static GpxData _parseSimpleXml(String content) {
@@ -38,12 +42,14 @@ class GpxService {
     ).allMatches(content);
     for (final match in waypointMatches) {
       final body = match.group(3) ?? '';
-      waypoints.add(Waypoint(
-        lat: double.parse(match.group(1)!),
-        lon: double.parse(match.group(2)!),
-        name: _tagValue(body, 'name') ?? 'Bê nav',
-        description: _tagValue(body, 'desc'),
-      ));
+      waypoints.add(
+        Waypoint(
+          lat: double.parse(match.group(1)!),
+          lon: double.parse(match.group(2)!),
+          name: _tagValue(body, 'name') ?? KurdishText.t('unnamed'),
+          description: _tagValue(body, 'desc'),
+        ),
+      );
     }
 
     final trackMatches = RegExp(
@@ -60,16 +66,22 @@ class GpxService {
       for (final pointMatch in pointMatches) {
         final pointBody = pointMatch.group(3) ?? '';
         final elevationText = _tagValue(pointBody, 'ele');
-        points.add(TrackPoint(
-          lat: double.parse(pointMatch.group(1)!),
-          lon: double.parse(pointMatch.group(2)!),
-          elevation: elevationText == null ? null : double.tryParse(elevationText),
-        ));
+        points.add(
+          TrackPoint(
+            lat: double.parse(pointMatch.group(1)!),
+            lon: double.parse(pointMatch.group(2)!),
+            elevation: elevationText == null
+                ? null
+                : double.tryParse(elevationText),
+          ),
+        );
       }
-      tracks.add(Track(
-        name: _tagValue(body, 'name') ?? 'Şopê bê nav',
-        points: points,
-      ));
+      tracks.add(
+        Track(
+          name: _tagValue(body, 'name') ?? KurdishText.t('unnamed_track'),
+          points: points,
+        ),
+      );
     }
     return GpxData(waypoints: waypoints, tracks: tracks);
   }
@@ -83,11 +95,13 @@ class GpxService {
       );
       var index = 1;
       for (final match in coordinatePattern.allMatches(content)) {
-        waypoints.add(Waypoint(
-          lat: double.parse(match.group(2)!),
-          lon: double.parse(match.group(1)!),
-          name: 'Xal $index',
-        ));
+        waypoints.add(
+          Waypoint(
+            lat: double.parse(match.group(2)!),
+            lon: double.parse(match.group(1)!),
+            name: '${KurdishText.t('waypoints')} $index',
+          ),
+        );
         index++;
       }
       return GpxData(waypoints: waypoints, tracks: const []);
@@ -100,7 +114,8 @@ class GpxService {
     var index = 1;
     for (final placemark in placemarks) {
       final body = placemark.group(0)!;
-      final name = _tagValue(body, 'name') ?? 'Xal $index';
+      final name =
+          _tagValue(body, 'name') ?? '${KurdishText.t('waypoints')} $index';
       final coordinate = _tagValue(body, 'coordinates');
       if (coordinate != null) {
         final first = coordinate.trim().split(RegExp(r'\s+')).first;
@@ -120,19 +135,26 @@ class GpxService {
 
   static List<Waypoint> _parseCsv(String content) {
     final result = <Waypoint>[];
-    final lines = content.split(RegExp(r'\r?\n')).where((line) => line.trim().isNotEmpty).toList();
+    final lines = content
+        .split(RegExp(r'\r?\n'))
+        .where((line) => line.trim().isNotEmpty)
+        .toList();
     for (var i = 1; i < lines.length; i++) {
       final parts = lines[i].split(',');
       if (parts.length < 2) continue;
       final lat = double.tryParse(parts[0].trim());
       final lon = double.tryParse(parts[1].trim());
       if (lat == null || lon == null) continue;
-      result.add(Waypoint(
-        lat: lat,
-        lon: lon,
-        name: parts.length > 2 ? parts[2].trim() : 'Xal ${i + 1}',
-        description: parts.length > 3 ? parts[3].trim() : null,
-      ));
+      result.add(
+        Waypoint(
+          lat: lat,
+          lon: lon,
+          name: parts.length > 2
+              ? parts[2].trim()
+              : '${KurdishText.t('waypoints')} ${i + 1}',
+          description: parts.length > 3 ? parts[3].trim() : null,
+        ),
+      );
     }
     return result;
   }
@@ -164,7 +186,9 @@ class GpxService {
           buffer.write('<ele>${point.elevation}</ele>');
         }
         if (point.timestamp != null) {
-          buffer.write('<time>${point.timestamp!.toUtc().toIso8601String()}</time>');
+          buffer.write(
+            '<time>${point.timestamp!.toUtc().toIso8601String()}</time>',
+          );
         }
         buffer.writeln('</trkpt>');
       }
@@ -209,6 +233,6 @@ class GpxService {
 
   static String _csv(String value) =>
       value.contains(',') || value.contains('"') || value.contains('\n')
-          ? '"${value.replaceAll('"', '""')}"'
-          : value;
+      ? '"${value.replaceAll('"', '""')}"'
+      : value;
 }

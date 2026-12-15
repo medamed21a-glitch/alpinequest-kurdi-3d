@@ -1,9 +1,12 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:vmap/vmap.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 import '../models/track.dart';
 import '../models/waypoint.dart';
@@ -30,47 +33,104 @@ class MapScreen extends StatefulWidget {
 }
 
 class _MapScreenState extends State<MapScreen> {
-  late final VmapController _controller;
+  late final WebViewController _controller;
   final LocationService _location = LocationService();
   final TrackRecorder _trackRecorder = TrackRecorder();
   final OfflineMapService _offline = OfflineMapService();
   final List<Waypoint> _waypoints = [];
   final List<Track> _tracks = [];
+  final List<Waypoint> _routeDraft = [];
+  final List<List<Waypoint>> _routes = [];
+  bool _mapReady = false;
   bool _terrainEnabled = true;
   bool _hillshadeEnabled = true;
   bool _satellite = false;
   bool _showLayerPanel = false;
+  bool _drawingRoute = false;
+  String? _pickMode;
   double _opacity = 1;
-  double _contrast = 1;
-  double _saturation = 1;
+  double _contrast = 0.5;
+  double _saturation = 0.5;
+  double _terrainExaggeration = 1.5;
 
   @override
   void initState() {
     super.initState();
-    _controller = VmapController(
-      const VmapCamera(
-        center: LatLng(36.19, 44.01),
-        zoom: 8,
-        pitch: 60,
-        bearing: -20,
-      ),
-    );
-    _location.start();
-    _offline.load();
+    _controller = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(const Color(0xFF18212B))
+      ..addJavaScriptChannel(
+        'MapBridge',
+        onMessageReceived: (message) => _onMapMessage(message.message),
+      )
+      ..loadHtmlString(_mapHtml);
+    _location.addListener(_onLocationChanged);
+    _trackRecorder.addListener(_onMapDataChanged);
+    unawaited(_location.start());
+    unawaited(_offline.load());
   }
 
   @override
   void dispose() {
+    _location.removeListener(_onLocationChanged);
+    _trackRecorder.removeListener(_onMapDataChanged);
     _location.dispose();
     _trackRecorder.dispose();
     _offline.dispose();
     super.dispose();
   }
 
+  List<Track> get _allTracks => [
+    ..._tracks,
+    ..._trackRecorder.tracks,
+    if (_trackRecorder.currentTrack case final track?) track,
+  ];
+
+  void _onLocationChanged() {
+    if (mounted) setState(() {});
+    _syncLocation();
+  }
+
+  void _onMapDataChanged() {
+    if (mounted) setState(() {});
+    _syncMapData();
+  }
+
+  void _onMapMessage(String message) {
+    final event = jsonDecode(message) as Map<String, dynamic>;
+    switch (event['type']) {
+      case 'ready':
+        _mapReady = true;
+        _syncMapOptions();
+        _syncMapData();
+        _syncLocation();
+        break;
+      case 'mapPoint':
+        final latitude = (event['lat'] as num).toDouble();
+        final longitude = (event['lon'] as num).toDouble();
+        if (_pickMode == 'waypoint') {
+          _pickMode = null;
+          unawaited(_addWaypointAt(latitude, longitude));
+        } else if (_pickMode == 'route' && _drawingRoute) {
+          _routeDraft.add(
+            Waypoint(
+              lat: latitude,
+              lon: longitude,
+              name: '${KurdishText.t('waypoints')} ${_routeDraft.length + 1}',
+            ),
+          );
+          _syncMapData();
+          _setMapPickMode('route');
+          if (mounted) setState(() {});
+        }
+        break;
+    }
+  }
+
   Future<void> _importFile() async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
-      allowedExtensions: ['gpx', 'kml', 'kmz', 'geojson', 'csv'],
+      allowedExtensions: ['gpx', 'kml', 'geojson', 'csv'],
     );
     if (result == null || result.files.single.path == null) return;
 
@@ -79,29 +139,33 @@ class _MapScreenState extends State<MapScreen> {
       _waypoints.addAll(data.waypoints);
       _tracks.addAll(data.tracks);
     });
+    _syncMapData();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('${data.waypoints.length} ${KurdishText.t('waypoints')}')),
+      SnackBar(
+        content: Text(
+          '${data.waypoints.length} ${KurdishText.t('waypoints')} '
+          '، ${data.tracks.length} ${KurdishText.t('tracks')}',
+        ),
+      ),
     );
   }
 
   Future<void> _exportFile() async {
     final directory = await getApplicationDocumentsDirectory();
     final file = File('${directory.path}/alpinequest_xal_sop.gpx');
-    await file.writeAsString(GpxService.toGpx(_waypoints, _tracks));
+    await file.writeAsString(GpxService.toGpx(_waypoints, _allTracks));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(file.path)),
+      SnackBar(content: Text('${KurdishText.t('export')}: ${file.path}')),
     );
   }
 
-  Future<void> _addWaypoint() async {
-    final nameController = TextEditingController(text: 'Xal ${_waypoints.length + 1}');
+  Future<void> _addWaypointAt(double latitude, double longitude) async {
+    final nameController = TextEditingController(
+      text: '${KurdishText.t('waypoints')} ${_waypoints.length + 1}',
+    );
     final descriptionController = TextEditingController();
-    final position = _location.position;
-    final lat = position?.latitude ?? 36.19;
-    final lon = position?.longitude ?? 44.01;
-
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -115,14 +179,20 @@ class _MapScreenState extends State<MapScreen> {
             ),
             TextField(
               controller: descriptionController,
-              decoration: InputDecoration(labelText: KurdishText.t('description')),
+              decoration: InputDecoration(
+                labelText: KurdishText.t('description'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${latitude.toStringAsFixed(5)}, ${longitude.toStringAsFixed(5)}',
             ),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Betal'),
+            child: Text(KurdishText.t('cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
@@ -138,13 +208,61 @@ class _MapScreenState extends State<MapScreen> {
     if (confirmed != true) return;
 
     setState(() {
-      _waypoints.add(Waypoint(
-        lat: lat,
-        lon: lon,
-        name: name,
-        description: description,
-      ));
+      _waypoints.add(
+        Waypoint(
+          lat: latitude,
+          lon: longitude,
+          name: name,
+          description: description,
+        ),
+      );
     });
+    _syncMapData();
+  }
+
+  void _beginWaypointPick() {
+    _pickMode = 'waypoint';
+    _setMapPickMode('waypoint');
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(KurdishText.t('tap_map_to_add'))));
+  }
+
+  void _toggleRouteDrawing() {
+    if (_drawingRoute) {
+      _drawingRoute = false;
+      _pickMode = null;
+      _setMapPickMode(null);
+      if (_routeDraft.length > 1) {
+        _routes.add(List<Waypoint>.from(_routeDraft));
+      }
+      _routeDraft.clear();
+      _syncMapData();
+    } else {
+      _drawingRoute = true;
+      _pickMode = 'route';
+      _setMapPickMode('route');
+    }
+    setState(() {});
+  }
+
+  Future<void> _locateMe() async {
+    if (_location.position == null) {
+      final started = await _location.start();
+      if (!started) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(KurdishText.t('location_denied'))),
+          );
+        }
+        return;
+      }
+    }
+    final position =
+        _location.position ?? await Geolocator.getCurrentPosition();
+    await _controller.runJavaScript(
+      'window.flyTo(${position.longitude}, ${position.latitude}, 15);',
+    );
   }
 
   Future<void> _openSettings() async {
@@ -154,21 +272,117 @@ class _MapScreenState extends State<MapScreen> {
         builder: (_) => SettingsScreen(
           terrainEnabled: _terrainEnabled,
           hillshadeEnabled: _hillshadeEnabled,
-          onTerrainChanged: (value) => setState(() => _terrainEnabled = value),
-          onHillshadeChanged: (value) => setState(() => _hillshadeEnabled = value),
+          onTerrainChanged: (value) {
+            setState(() => _terrainEnabled = value);
+            _syncMapOptions();
+          },
+          onHillshadeChanged: (value) {
+            setState(() => _hillshadeEnabled = value);
+            _syncMapOptions();
+          },
           onLocaleChanged: widget.onLocaleChanged,
         ),
       ),
     );
   }
 
+  void _syncMapOptions() {
+    if (!_mapReady) return;
+    final options = {
+      'satellite': _satellite,
+      'terrain': _terrainEnabled,
+      'hillshade': _hillshadeEnabled,
+      'opacity': _opacity,
+      'contrast': _contrast,
+      'saturation': _saturation,
+      'exaggeration': _terrainExaggeration,
+    };
+    unawaited(
+      _controller.runJavaScript(
+        'window.setMapOptions(${jsonEncode(options)});',
+      ),
+    );
+  }
+
+  void _syncMapData() {
+    if (!_mapReady) return;
+    final data = {
+      'waypoints': _pointCollection(_waypoints),
+      'tracks': _lineCollection(
+        _allTracks.map(
+          (track) => track.points.map(
+            (point) =>
+                Waypoint(lat: point.lat, lon: point.lon, name: track.name),
+          ),
+        ),
+      ),
+      'routes': _lineCollection([
+        ..._routes,
+        if (_routeDraft.length > 1) _routeDraft,
+      ]),
+    };
+    unawaited(
+      _controller.runJavaScript('window.setMapData(${jsonEncode(data)});'),
+    );
+  }
+
+  void _syncLocation() {
+    if (!_mapReady) return;
+    final position = _location.position;
+    final location = position == null
+        ? 'null'
+        : jsonEncode({
+            'latitude': position.latitude,
+            'longitude': position.longitude,
+            'accuracy': position.accuracy,
+            'heading': _location.heading,
+          });
+    unawaited(_controller.runJavaScript('window.setLocation($location);'));
+  }
+
+  void _setMapPickMode(String? mode) {
+    if (!_mapReady) return;
+    unawaited(
+      _controller.runJavaScript('window.setPickMode(${jsonEncode(mode)});'),
+    );
+  }
+
+  Map<String, dynamic> _pointCollection(List<Waypoint> points) => {
+    'type': 'FeatureCollection',
+    'features': points
+        .map(
+          (point) => {
+            'type': 'Feature',
+            'properties': {'name': point.name},
+            'geometry': {
+              'type': 'Point',
+              'coordinates': [point.lon, point.lat],
+            },
+          },
+        )
+        .toList(),
+  };
+
+  Map<String, dynamic> _lineCollection(Iterable<Iterable<Waypoint>> lines) => {
+    'type': 'FeatureCollection',
+    'features': lines
+        .where((line) => line.length > 1)
+        .map(
+          (line) => {
+            'type': 'Feature',
+            'geometry': {
+              'type': 'LineString',
+              'coordinates': line
+                  .map((point) => [point.lon, point.lat])
+                  .toList(),
+            },
+          },
+        )
+        .toList(),
+  };
+
   @override
   Widget build(BuildContext context) {
-    final allTracks = <Track>[
-      ..._tracks,
-      ..._trackRecorder.tracks,
-    ];
-
     return Scaffold(
       appBar: AppBar(
         title: Text(KurdishText.t('app_name')),
@@ -193,106 +407,72 @@ class _MapScreenState extends State<MapScreen> {
       drawer: _buildDrawer(),
       body: Stack(
         children: [
-          Vmap(
-            controller: _controller,
-            style: _satellite
-                ? const VmapStyle.url(
-                    'https://tiles.openfreemap.org/styles/liberty',
-                  )
-                : VmapStyle.dark,
-            maxPitch: 85,
-            overlay: VmapOverlay(
-              sources: {
-                if (_terrainEnabled)
-                  'dem': {
-                    'type': 'raster-dem',
-                    'tiles': [
-                      'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
-                    ],
-                    'encoding': 'terrarium',
-                    'maxzoom': 15,
-                  },
-                if (_hillshadeEnabled && _terrainEnabled)
-                  'hillshade': {
-                    'type': 'raster-dem',
-                    'tiles': [
-                      'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
-                    ],
-                    'encoding': 'terrarium',
-                    'maxzoom': 15,
-                  },
-                if (allTracks.isNotEmpty)
-                  'tracks': {
-                    'type': 'geojson',
-                    'data': _tracksToGeoJson(allTracks),
-                  },
-              },
-              terrain: _terrainEnabled
-                  ? {'source': 'dem', 'exaggeration': 1.5}
-                  : null,
-              layers: [
-                if (_hillshadeEnabled && _terrainEnabled)
-                  {
-                    'id': 'hillshade',
-                    'type': 'hillshade',
-                    'source': 'hillshade',
-                    'paint': {
-                      'hillshade-exaggeration': 0.6,
-                    },
-                  },
-                if (allTracks.isNotEmpty)
-                  {
-                    'id': 'tracks-line',
-                    'type': 'line',
-                    'source': 'tracks',
-                    'paint': {
-                      'line-color': '#00FF66',
-                      'line-width': 3,
-                    },
-                  },
-              ],
+          WebViewWidget(controller: _controller),
+          if (!_mapReady)
+            Positioned.fill(
+              child: ColoredBox(
+                color: const Color(0xFF18212B),
+                child: Center(child: Text(KurdishText.t('map_loading'))),
+              ),
             ),
-            markers: _waypoints
-                .map((waypoint) => VmapMarker(
-                      point: LatLng(waypoint.lat, waypoint.lon),
-                      name: waypoint.name,
-                      width: 32,
-                      height: 32,
-                      child: const Icon(Icons.place, color: Colors.red, size: 32),
-                    ))
-                .toList(),
-          ),
-          Positioned(
+          PositionedDirectional(
             top: 12,
-            left: 12,
+            start: 12,
             child: CompassWidget(heading: _location.heading),
           ),
-          Positioned(
+          PositionedDirectional(
+            top: 78,
+            start: 12,
+            child: FloatingActionButton.small(
+              heroTag: 'locate',
+              tooltip: KurdishText.t('current_location'),
+              onPressed: _locateMe,
+              child: const Icon(Icons.my_location),
+            ),
+          ),
+          PositionedDirectional(
             top: 12,
-            right: 12,
+            end: 12,
             child: TerrainToggle(
               value: _terrainEnabled,
-              onChanged: (value) => setState(() => _terrainEnabled = value),
+              onChanged: (value) {
+                setState(() => _terrainEnabled = value);
+                _syncMapOptions();
+              },
             ),
           ),
           if (_showLayerPanel)
-            Positioned(
-              bottom: 90,
-              left: 12,
-              right: 12,
+            PositionedDirectional(
+              bottom: 86,
+              start: 12,
+              end: 12,
               child: LayerPanel(
                 opacity: _opacity,
                 contrast: _contrast,
                 saturation: _saturation,
-                onOpacityChanged: (value) => setState(() => _opacity = value),
-                onContrastChanged: (value) => setState(() => _contrast = value),
-                onSaturationChanged: (value) => setState(() => _saturation = value),
+                terrainExaggeration: _terrainExaggeration,
+                onOpacityChanged: (value) {
+                  setState(() => _opacity = value);
+                  _syncMapOptions();
+                },
+                onContrastChanged: (value) {
+                  setState(() => _contrast = value);
+                  _syncMapOptions();
+                },
+                onSaturationChanged: (value) {
+                  setState(() => _saturation = value);
+                  _syncMapOptions();
+                },
+                onTerrainExaggerationChanged: (value) {
+                  setState(() => _terrainExaggeration = value);
+                  _syncMapOptions();
+                },
               ),
             ),
-          Positioned(
-            bottom: 18,
-            left: 12,
-            right: 12,
+          PositionedDirectional(
+            bottom: 16,
+            start: 12,
+            end: 12,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
@@ -303,11 +483,20 @@ class _MapScreenState extends State<MapScreen> {
                       setState(() => _showLayerPanel = !_showLayerPanel),
                   child: const Icon(Icons.layers),
                 ),
-                FloatingActionButton(
-                  heroTag: 'add',
+                FloatingActionButton.small(
+                  heroTag: 'waypoint',
                   tooltip: KurdishText.t('add'),
-                  onPressed: _addWaypoint,
+                  onPressed: _beginWaypointPick,
                   child: const Icon(Icons.add_location_alt),
+                ),
+                FloatingActionButton.small(
+                  heroTag: 'route',
+                  tooltip: KurdishText.t(
+                    _drawingRoute ? 'finish_route' : 'draw_route',
+                  ),
+                  onPressed: _toggleRouteDrawing,
+                  backgroundColor: _drawingRoute ? Colors.orange : null,
+                  child: Icon(_drawingRoute ? Icons.check : Icons.alt_route),
                 ),
                 FloatingActionButton.small(
                   heroTag: 'record',
@@ -317,13 +506,18 @@ class _MapScreenState extends State<MapScreen> {
                   onPressed: () async {
                     if (_trackRecorder.isRecording) {
                       _trackRecorder.stop();
-                    } else {
-                      await _trackRecorder.start();
+                    } else if (!await _trackRecorder.start() && mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(KurdishText.t('location_denied')),
+                        ),
+                      );
                     }
-                    setState(() {});
+                    if (mounted) setState(() {});
                   },
-                  backgroundColor:
-                      _trackRecorder.isRecording ? Colors.red : null,
+                  backgroundColor: _trackRecorder.isRecording
+                      ? Colors.red
+                      : null,
                   child: Icon(
                     _trackRecorder.isRecording
                         ? Icons.stop
@@ -352,7 +546,10 @@ class _MapScreenState extends State<MapScreen> {
             SwitchListTile(
               title: Text(KurdishText.t('satellite')),
               value: _satellite,
-              onChanged: (value) => setState(() => _satellite = value),
+              onChanged: (value) {
+                setState(() => _satellite = value);
+                _syncMapOptions();
+              },
             ),
             ListTile(
               leading: const Icon(Icons.place),
@@ -365,7 +562,10 @@ class _MapScreenState extends State<MapScreen> {
                     builder: (_) => WaypointsScreen(waypoints: _waypoints),
                   ),
                 );
-                setState(() {});
+                if (mounted) {
+                  setState(() {});
+                  _syncMapData();
+                }
               },
             ),
             ListTile(
@@ -376,9 +576,7 @@ class _MapScreenState extends State<MapScreen> {
                 await Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => TracksScreen(
-                      tracks: [..._tracks, ..._trackRecorder.tracks],
-                    ),
+                    builder: (_) => TracksScreen(tracks: _allTracks),
                   ),
                 );
               },
@@ -414,20 +612,101 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-  Map<String, dynamic> _tracksToGeoJson(List<Track> tracks) {
-    return {
-      'type': 'FeatureCollection',
-      'features': tracks
-          .map((track) => {
-                'type': 'Feature',
-                'properties': {'name': track.name},
-                'geometry': {
-                  'type': 'LineString',
-                  'coordinates':
-                      track.points.map((point) => [point.lon, point.lat]).toList(),
-                },
-              })
-          .toList(),
-    };
+  static const String _mapHtml = r'''
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <link href="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.css" rel="stylesheet">
+  <style>
+    html, body, #map { width: 100%; height: 100%; margin: 0; padding: 0; background: #18212b; }
+    .maplibregl-ctrl-attrib { font-size: 9px; }
+    .pick-cursor { cursor: crosshair !important; }
+  </style>
+</head>
+<body>
+<div id="map"></div>
+<script src="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.js"></script>
+<script>
+const empty = {type:'FeatureCollection', features:[]};
+const map = new maplibregl.Map({
+  container:'map',
+  center:[44.01,36.19],
+  zoom:8,
+  pitch:60,
+  bearing:-20,
+  maxPitch:85,
+  style:{
+    version:8,
+    sources:{
+      topo:{type:'raster',tiles:['https://a.tile.opentopomap.org/{z}/{x}/{y}.png'],tileSize:256,attribution:'© OpenStreetMap contributors, SRTM | OpenTopoMap'},
+      satellite:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,attribution:'Tiles © Esri'},
+      dem:{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:15}
+    },
+    layers:[
+      {id:'topo-layer',type:'raster',source:'topo'},
+      {id:'satellite-layer',type:'raster',source:'satellite',layout:{visibility:'none'}}
+    ]
   }
+});
+map.addControl(new maplibregl.NavigationControl({visualizePitch:true}), 'top-right');
+let pickMode = null;
+let mapOptions = {terrain:true,hillshade:true,satellite:false,opacity:1,contrast:0.5,saturation:0.5,exaggeration:1.5};
+
+map.on('load', () => {
+  map.addLayer({id:'hillshade-layer',type:'hillshade',source:'dem',layout:{visibility:'visible'},paint:{'hillshade-exaggeration':0.55}});
+  map.addSource('waypoints', {type:'geojson',data:empty});
+  map.addLayer({id:'waypoint-points',type:'circle',source:'waypoints',paint:{'circle-radius':7,'circle-color':'#ed4242','circle-stroke-width':2,'circle-stroke-color':'#ffffff'}});
+  map.addLayer({id:'waypoint-labels',type:'symbol',source:'waypoints',layout:{'text-field':['get','name'],'text-size':12,'text-offset':[0,1.2],'text-anchor':'top'},paint:{'text-color':'#ffffff','text-halo-color':'#222222','text-halo-width':1.5}});
+  map.addSource('tracks', {type:'geojson',data:empty});
+  map.addLayer({id:'track-lines',type:'line',source:'tracks',paint:{'line-color':'#19e68c','line-width':4,'line-opacity':0.9}});
+  map.addSource('routes', {type:'geojson',data:empty});
+  map.addLayer({id:'route-lines',type:'line',source:'routes',paint:{'line-color':'#ffb020','line-width':4,'line-dasharray':[2,1]}});
+  map.addSource('user-location', {type:'geojson',data:empty});
+  map.addLayer({id:'user-accuracy',type:'circle',source:'user-location',paint:{'circle-radius':['interpolate',['linear'],['zoom'],8,8,16,24],'circle-color':'#2e8bff','circle-opacity':0.18}});
+  map.addLayer({id:'user-dot',type:'circle',source:'user-location',paint:{'circle-radius':7,'circle-color':'#1687ff','circle-stroke-width':2,'circle-stroke-color':'#ffffff'}});
+  window.setMapOptions(mapOptions);
+  MapBridge.postMessage(JSON.stringify({type:'ready'}));
+});
+map.on('click', event => {
+  if (!pickMode) return;
+  MapBridge.postMessage(JSON.stringify({type:'mapPoint',lat:event.lngLat.lat,lon:event.lngLat.lng,mode:pickMode}));
+  if (pickMode === 'waypoint') pickMode = null;
+});
+window.setPickMode = mode => {
+  pickMode = mode;
+  map.getCanvas().classList.toggle('pick-cursor', !!mode);
+};
+window.setMapData = data => {
+  if (!map.isStyleLoaded()) return;
+  for (const [id, value] of [['waypoints',data.waypoints],['tracks',data.tracks],['routes',data.routes]]) {
+    const source = map.getSource(id);
+    if (source) source.setData(value || empty);
+  }
+};
+window.setLocation = location => {
+  if (!map.isStyleLoaded()) return;
+  const source = map.getSource('user-location');
+  if (!source) return;
+  source.setData(location ? {type:'FeatureCollection',features:[{type:'Feature',properties:{accuracy:location.accuracy},geometry:{type:'Point',coordinates:[location.longitude,location.latitude]}}]} : empty);
+};
+window.setMapOptions = options => {
+  mapOptions = {...mapOptions,...options};
+  if (!map.isStyleLoaded()) return;
+  map.setLayoutProperty('satellite-layer','visibility',mapOptions.satellite?'visible':'none');
+  map.setLayoutProperty('topo-layer','visibility',mapOptions.satellite?'none':'visible');
+  map.setLayoutProperty('hillshade-layer','visibility',mapOptions.hillshade && mapOptions.terrain?'visible':'none');
+  map.setPaintProperty('topo-layer','raster-opacity',mapOptions.opacity);
+  map.setPaintProperty('satellite-layer','raster-opacity',mapOptions.opacity);
+  map.setPaintProperty('topo-layer','raster-contrast',(mapOptions.contrast-0.5)*2);
+  map.setPaintProperty('satellite-layer','raster-contrast',(mapOptions.contrast-0.5)*2);
+  map.setPaintProperty('topo-layer','raster-saturation',(mapOptions.saturation-0.5)*2);
+  map.setPaintProperty('satellite-layer','raster-saturation',(mapOptions.saturation-0.5)*2);
+  map.setTerrain(mapOptions.terrain?{source:'dem',exaggeration:mapOptions.exaggeration}:null);
+};
+window.flyTo = (longitude,latitude,zoom) => map.flyTo({center:[longitude,latitude],zoom:zoom,pitch:60,duration:900});
+</script>
+</body>
+</html>
+''';
 }

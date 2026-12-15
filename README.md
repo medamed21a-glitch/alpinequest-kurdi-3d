@@ -5,12 +5,12 @@ navigasyon ve coğrafi veri uygulamasıdır.
 
 ## Taybetmendî
 
-- Vmap ile 3D terrain, hillshade ve eğimli harita
+- WebView içindeki MapLibre GL JS ile 3D terrain, hillshade ve eğimli harita
 - GPS konumu, pusula ve GPS iz kaydı
 - GPX/KML/GeoJSON/CSV içe aktarma ve GPX/KML/CSV dışa aktarma
 - Waypoint oluşturma, düzenleme ve silme
 - İz listesi, mesafe istatistiği ve zaman kaydırıcısı
-- Çevrimdışı bölge yönetimi
+- Çevrimdışı bölge listesi (tile indirme henüz desteklenmiyor)
 - Sorani, Kurmanji ve İngilizce destekli RTL arayüz
 
 ## Derxistin

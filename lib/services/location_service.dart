@@ -1,52 +1,46 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_compass/flutter_compass.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 class LocationService extends ChangeNotifier {
   Position? position;
-  double? heading;
   StreamSubscription<Position>? _positionSubscription;
-  StreamSubscription<CompassEvent>? _headingSubscription;
 
-  Future<bool> requestPermissions() async {
-    var permission = await Permission.location.request();
-    if (permission.isDenied) {
-      permission = await Permission.locationWhenInUse.request();
-    }
-    if (permission.isGranted) {
-      await Geolocator.requestPermission();
-      return true;
-    }
-    return false;
+  double? get heading {
+    final value = position?.heading;
+    return value == null || value < 0 ? null : value;
   }
 
-  Future<void> start() async {
-    final granted = await requestPermissions();
-    if (!granted) return;
+  Future<bool> start() async {
+    if (!await Geolocator.isLocationServiceEnabled()) return false;
 
-    _positionSubscription = Geolocator.getPositionStream(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.best,
-        distanceFilter: 2,
-      ),
-    ).listen((value) {
-      position = value;
-      notifyListeners();
-    });
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) {
+      return false;
+    }
 
-    _headingSubscription = FlutterCompass.events?.listen((event) {
-      heading = event.heading;
-      notifyListeners();
-    });
+    await _positionSubscription?.cancel();
+    _positionSubscription =
+        Geolocator.getPositionStream(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.best,
+            distanceFilter: 2,
+          ),
+        ).listen((value) {
+          position = value;
+          notifyListeners();
+        });
+    return true;
   }
 
   @override
   void dispose() {
     _positionSubscription?.cancel();
-    _headingSubscription?.cancel();
     super.dispose();
   }
 }

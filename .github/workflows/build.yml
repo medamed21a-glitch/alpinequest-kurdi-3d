@@ -19,107 +19,41 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: '3.47.1'
 
-      - name: Android projeyê çêbike
+      - name: Save main entrypoint
+        run: cp lib/main.dart /tmp/main.dart
+
+      - name: Create Android project
         run: flutter create --platforms=android --org com.example --project-name alpinequest_kurdi_3d .
 
-      - name: Gradle û AGP guhertoyan bikin
+      - name: Restore main entrypoint
+        run: cp /tmp/main.dart lib/main.dart
+
+      - name: Align Android Gradle with stable Flutter
         run: |
           sed -i 's#gradle-[0-9.]*-all.zip#gradle-9.5.0-all.zip#' android/gradle/wrapper/gradle-wrapper.properties
           sed -i 's/id("com.android.application") version "[0-9.]*"/id("com.android.application") version "9.1.1"/' android/settings.gradle.kts
 
-      - name: Android manifestê mîheng bike
+      - name: Configure Android manifest
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           grep -q "android.permission.INTERNET" "$MANIFEST" || sed -i '/<manifest/a \    <uses-permission android:name="android.permission.INTERNET"/>' "$MANIFEST"
           grep -q "android.permission.ACCESS_FINE_LOCATION" "$MANIFEST" || sed -i '/<manifest/a \    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>' "$MANIFEST"
           grep -q "android.permission.ACCESS_COARSE_LOCATION" "$MANIFEST" || sed -i '/<manifest/a \    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>' "$MANIFEST"
-          grep -q "android.permission.ACCESS_BACKGROUND_LOCATION" "$MANIFEST" || sed -i '/<manifest/a \    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION"/>' "$MANIFEST"
-          grep -q "EnableFlutterGPU" "$MANIFEST" || sed -i '/<application/a \        <meta-data android:name="io.flutter.embedding.android.EnableFlutterGPU" android:value="true"/>' "$MANIFEST"
 
-      - name: Pirtûkxaneyan bistîne
+      - name: Install dependencies
         run: flutter pub get
 
-      - name: flutter_compass Gradle uyumluluğunu guncelle
-        run: |
-          COMPASS_GRADLE="$HOME/.pub-cache/hosted/pub.dev/flutter_compass-0.7.0/android/build.gradle"
-          sed -i 's/jcenter()/mavenCentral()/g' "$COMPASS_GRADLE"
-          grep -q "namespace" "$COMPASS_GRADLE" || sed -i '/android {/a\    namespace "com.hemanthrajv.fluttercompass"' "$COMPASS_GRADLE"
-          python3 <<'PY'
-          from pathlib import Path
-
-          path = Path.home() / '.pub-cache/hosted/pub.dev/file_picker-6.1.1/android/src/main/java/com/mr/flutter/plugin/filepicker/FilePickerPlugin.java'
-          text = path.read_text()
-          lines = text.splitlines(keepends=True)
-          remove_ranges = []
-
-          for index, line in enumerate(lines):
-              if 'PluginRegistry.Registrar' not in line:
-                  continue
-              declaration = index
-              while declaration >= 0:
-                  stripped = lines[declaration].strip()
-                  if stripped.startswith(('public ', 'private ', 'protected ')):
-                      break
-                  declaration -= 1
-              if declaration < 0:
-                  continue
-
-              brace_index = sum(len(part) for part in lines[:declaration])
-              brace_pos = text.find('{', brace_index)
-              if brace_pos < 0:
-                  continue
-              depth = 0
-              end = brace_pos
-              while end < len(text):
-                  if text[end] == '{':
-                      depth += 1
-                  elif text[end] == '}':
-                      depth -= 1
-                      if depth == 0:
-                          end += 1
-                          break
-                  end += 1
-              declaration_pos = brace_index
-              remove_ranges.append((declaration_pos, end))
-
-          for start, end in sorted(set(remove_ranges), reverse=True):
-              text = text[:start] + text[end:]
-
-          while 'this.setup(' in text:
-              call_pos = text.index('this.setup(')
-              line_start = text.rfind('\n', 0, call_pos) + 1
-              paren_depth = 0
-              pos = call_pos
-              ended = False
-              while pos < len(text):
-                  char = text[pos]
-                  if char == '(':
-                      paren_depth += 1
-                  elif char == ')':
-                      paren_depth -= 1
-                      if paren_depth == 0:
-                          semicolon = text.find(';', pos)
-                          if semicolon >= 0:
-                              pos = semicolon + 1
-                              ended = True
-                          break
-                  pos += 1
-              if not ended:
-                  break
-              text = text[:line_start] + text[pos:]
-          path.write_text(text)
-          PY
-
-      - name: Kodê analîz bike
+      - name: Analyze
         run: flutter analyze --no-fatal-infos
 
-      - name: APK-ya berdest bike
+      - name: Build release APK
         run: flutter build apk --release
 
-      - name: APK-yê barkirî bike
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: alpinequest-kurdi-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            pubspec.lock

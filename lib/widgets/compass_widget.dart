@@ -20,11 +20,7 @@ class CompassWidget extends StatelessWidget {
       ),
       child: Transform.rotate(
         angle: -degrees * math.pi / 180,
-        child: const Icon(
-          Icons.navigation,
-          color: Colors.redAccent,
-          size: 34,
-        ),
+        child: const Icon(Icons.navigation, color: Colors.redAccent, size: 34),
       ),
     );
   }

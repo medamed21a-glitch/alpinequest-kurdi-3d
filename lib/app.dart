@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:kurdish_localization_plus/flutter_kurdish_localization.dart';
 
 import 'screens/map_screen.dart';
 import 'utils/localization.dart';
@@ -16,7 +15,10 @@ class _AlpineKurdiAppState extends State<AlpineKurdiApp> {
   Locale _locale = const Locale('ckb');
 
   void _changeLocale(Locale locale) {
-    setState(() => _locale = locale);
+    setState(() {
+      _locale = locale;
+      KurdishText.locale = locale;
+    });
   }
 
   @override
@@ -33,19 +35,18 @@ class _AlpineKurdiAppState extends State<AlpineKurdiApp> {
         ),
       ),
       locale: _locale,
-      supportedLocales: const [
-        Locale('ckb'),
-        Locale('kmr'),
-        Locale('en'),
-      ],
+      supportedLocales: const [Locale('ckb'), Locale('kmr'), Locale('en')],
       localizationsDelegates: const [
-        KurdishMaterialLocalizations.delegate,
-        KurdishWidgetLocalizations.delegate,
-        KurdishCupertinoLocalizations.delegate,
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
+      builder: (context, child) => Directionality(
+        textDirection: _locale.languageCode == 'ckb'
+            ? TextDirection.rtl
+            : TextDirection.ltr,
+        child: child ?? const SizedBox.shrink(),
+      ),
       home: MapScreen(onLocaleChanged: _changeLocale),
     );
   }

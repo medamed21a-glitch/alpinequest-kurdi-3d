@@ -22,22 +22,22 @@ class OfflineRegion {
   });
 
   Map<String, dynamic> toJson() => {
-        'name': name,
-        'latitude': latitude,
-        'longitude': longitude,
-        'zoomMin': zoomMin,
-        'zoomMax': zoomMax,
-        'sizeBytes': sizeBytes,
-      };
+    'name': name,
+    'latitude': latitude,
+    'longitude': longitude,
+    'zoomMin': zoomMin,
+    'zoomMax': zoomMax,
+    'sizeBytes': sizeBytes,
+  };
 
   factory OfflineRegion.fromJson(Map<String, dynamic> json) => OfflineRegion(
-        name: json['name'] as String,
-        latitude: (json['latitude'] as num).toDouble(),
-        longitude: (json['longitude'] as num).toDouble(),
-        zoomMin: json['zoomMin'] as int,
-        zoomMax: json['zoomMax'] as int,
-        sizeBytes: json['sizeBytes'] as int,
-      );
+    name: json['name'] as String,
+    latitude: (json['latitude'] as num).toDouble(),
+    longitude: (json['longitude'] as num).toDouble(),
+    zoomMin: json['zoomMin'] as int,
+    zoomMax: json['zoomMax'] as int,
+    sizeBytes: json['sizeBytes'] as int,
+  );
 }
 
 class OfflineMapService extends ChangeNotifier {
@@ -59,7 +59,8 @@ class OfflineMapService extends ChangeNotifier {
     await for (final entity in directory.list()) {
       if (entity is File && entity.path.endsWith('.json')) {
         try {
-          final json = jsonDecode(await entity.readAsString()) as Map<String, dynamic>;
+          final json =
+              jsonDecode(await entity.readAsString()) as Map<String, dynamic>;
           regions.add(OfflineRegion.fromJson(json));
         } catch (_) {}
       }
@@ -67,21 +68,20 @@ class OfflineMapService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> downloadRegion({
+  Future<void> saveRegion({
     required String name,
     required double latitude,
     required double longitude,
   }) async {
     isLoading = true;
     notifyListeners();
-    await Future<void>.delayed(const Duration(milliseconds: 350));
     final region = OfflineRegion(
       name: name,
       latitude: latitude,
       longitude: longitude,
       zoomMin: 8,
       zoomMax: 15,
-      sizeBytes: 1024 * 1024,
+      sizeBytes: 0,
     );
     final directory = await _directory();
     final file = File(
@@ -98,7 +98,8 @@ class OfflineMapService extends ChangeNotifier {
     await for (final entity in directory.list()) {
       if (entity is File && entity.path.endsWith('.json')) {
         try {
-          final json = jsonDecode(await entity.readAsString()) as Map<String, dynamic>;
+          final json =
+              jsonDecode(await entity.readAsString()) as Map<String, dynamic>;
           if (OfflineRegion.fromJson(json).name == regions[index].name) {
             await entity.delete();
             break;
