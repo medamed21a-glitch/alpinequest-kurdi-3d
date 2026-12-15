@@ -243,7 +243,6 @@ class KurdishText {
     'export_error': 'Pel nehat derxistin',
     'about': 'Derbarê sepanê de',
     'routes_tracks': 'Rê û Şop',
-    'tools': 'Amûrên nexşeyê',
     'about_description':
         'AlpineQuest Kurdî 3D · OpenTopoMap, OpenStreetMap, Esri û AWS Terrain Tiles',
     'play_track': 'Şopê bilîze',

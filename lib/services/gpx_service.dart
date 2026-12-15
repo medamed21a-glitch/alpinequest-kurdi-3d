@@ -131,7 +131,6 @@ class GpxService {
         final feature = item['type'] == 'Feature' ? item : null;
         final geometry =
             feature?['geometry'] as Map<String, dynamic>? ?? item;
-        if (geometry == null) continue;
         final properties =
             feature?['properties'] as Map<String, dynamic>? ?? const {};
         final name =
