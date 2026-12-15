@@ -1,33 +1,101 @@
 import 'package:flutter/material.dart';
 
-class SettingsScreen extends StatelessWidget {
+import '../utils/localization.dart';
+
+class SettingsScreen extends StatefulWidget {
   final bool terrainEnabled;
+  final bool hillshadeEnabled;
   final ValueChanged<bool> onTerrainChanged;
+  final ValueChanged<bool> onHillshadeChanged;
+  final ValueChanged<Locale> onLocaleChanged;
 
   const SettingsScreen({
     super.key,
     required this.terrainEnabled,
+    required this.hillshadeEnabled,
     required this.onTerrainChanged,
+    required this.onHillshadeChanged,
+    required this.onLocaleChanged,
   });
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  String _unit = 'metric';
+  String _coordinateFormat = 'WGS84';
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Eyar'),
-        backgroundColor: const Color(0xFF1E1E1E),
-      ),
+      appBar: AppBar(title: Text(KurdishText.t('settings'))),
       body: ListView(
         children: [
           SwitchListTile(
-            title: const Text('3D Erd (Terrain)'),
-            subtitle: const Text('Çiya û bilindahiyan nîşan bide'),
-            value: terrainEnabled,
-            onChanged: onTerrainChanged,
+            title: Text(KurdishText.t('terrain')),
+            subtitle: Text(KurdishText.t('terrain_desc')),
+            value: widget.terrainEnabled,
+            onChanged: widget.onTerrainChanged,
           ),
-          const ListTile(
-            title: Text('Ziman'),
-            subtitle: Text('Kurdî (Sorani)'),
+          SwitchListTile(
+            title: Text(KurdishText.t('hillshade')),
+            subtitle: Text(KurdishText.t('hillshade_desc')),
+            value: widget.hillshadeEnabled,
+            onChanged: widget.onHillshadeChanged,
+          ),
+          const Divider(),
+          ListTile(
+            title: Text(KurdishText.t('language')),
+            trailing: DropdownButton<Locale>(
+              value: Localizations.localeOf(context),
+              onChanged: (locale) {
+                if (locale != null) widget.onLocaleChanged(locale);
+              },
+              items: const [
+                DropdownMenuItem(
+                  value: Locale('ckb'),
+                  child: Text('Kurdî (Sorani)'),
+                ),
+                DropdownMenuItem(
+                  value: Locale('kmr'),
+                  child: Text('Kurdî (Kurmanji)'),
+                ),
+                DropdownMenuItem(
+                  value: Locale('en'),
+                  child: Text('Îngilîzî'),
+                ),
+              ],
+            ),
+          ),
+          ListTile(
+            title: Text(KurdishText.t('units')),
+            trailing: DropdownButton<String>(
+              value: _unit,
+              onChanged: (value) => setState(() => _unit = value ?? 'metric'),
+              items: [
+                DropdownMenuItem(
+                  value: 'metric',
+                  child: Text(KurdishText.t('metric')),
+                ),
+                DropdownMenuItem(
+                  value: 'imperial',
+                  child: Text(KurdishText.t('imperial')),
+                ),
+              ],
+            ),
+          ),
+          ListTile(
+            title: Text(KurdishText.t('coordinates')),
+            trailing: DropdownButton<String>(
+              value: _coordinateFormat,
+              onChanged: (value) =>
+                  setState(() => _coordinateFormat = value ?? 'WGS84'),
+              items: const [
+                DropdownMenuItem(value: 'WGS84', child: Text('WGS84')),
+                DropdownMenuItem(value: 'UTM', child: Text('UTM')),
+              ],
+            ),
           ),
         ],
       ),

@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [main, master]
   workflow_dispatch:
 
 jobs:
@@ -10,45 +10,38 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '17'
+
       - uses: subosito/flutter-action@v2
         with:
-          channel: 'stable'
+          channel: stable
 
-      - name: Kodumuzu yedekle
-        run: cp lib/main.dart /tmp/main.dart
-
-      - name: Android dosyalarını oluştur
+      - name: Android projeyê çêbike
         run: flutter create --platforms=android --org com.example --project-name alpinequest_kurdi_3d .
 
-      - name: Kendi kodumuzu geri koy
-        run: cp /tmp/main.dart lib/main.dart
-
-      - name: AGP sürümünü 8.2.1 yap (vmap uyumluluğu)
-        run: |
-          SETTINGS_FILE="android/settings.gradle.kts"
-          if [ ! -f "$SETTINGS_FILE" ]; then
-            SETTINGS_FILE="android/settings.gradle"
-          fi
-          sed -i 's/id "com.android.application" version "[0-9.]*"/id "com.android.application" version "8.2.1"/' "$SETTINGS_FILE"
-          sed -i 's/id "com.android.library" version "[0-9.]*"/id "com.android.library" version "8.2.1"/' "$SETTINGS_FILE"
-
-      - name: AndroidManifest'e FlutterGPU ve INTERNET ekle (vmap manuel kurulum)
+      - name: Android manifestê mîheng bike
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          sed -i '/<manifest/a \    <uses-permission android:name="android.permission.INTERNET"/>' "$MANIFEST"
-          sed -i '/<application/a \        <meta-data android:name="io.flutter.embedding.android.EnableFlutterGPU" android:value="true"/>' "$MANIFEST"
+          grep -q "android.permission.INTERNET" "$MANIFEST" || sed -i '/<manifest/a \    <uses-permission android:name="android.permission.INTERNET"/>' "$MANIFEST"
+          grep -q "android.permission.ACCESS_FINE_LOCATION" "$MANIFEST" || sed -i '/<manifest/a \    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>' "$MANIFEST"
+          grep -q "android.permission.ACCESS_COARSE_LOCATION" "$MANIFEST" || sed -i '/<manifest/a \    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>' "$MANIFEST"
+          grep -q "android.permission.ACCESS_BACKGROUND_LOCATION" "$MANIFEST" || sed -i '/<manifest/a \    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION"/>' "$MANIFEST"
+          grep -q "EnableFlutterGPU" "$MANIFEST" || sed -i '/<application/a \        <meta-data android:name="io.flutter.embedding.android.EnableFlutterGPU" android:value="true"/>' "$MANIFEST"
 
-      - name: Bağımlılıkları yükle
+      - name: Pirtûkxaneyan bistîne
         run: flutter pub get
 
-      - name: APK derle
+      - name: Kodê analîz bike
+        run: flutter analyze
+
+      - name: APK-ya berdest bike
         run: flutter build apk --release
 
-      - name: APK dosyasını yükle
+      - name: APK-yê barkirî bike
         uses: actions/upload-artifact@v4
         with:
           name: alpinequest-kurdi-apk
