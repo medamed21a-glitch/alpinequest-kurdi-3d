@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -347,6 +349,45 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
+  double _routeDistanceMeters(List<Waypoint> points) {
+    var distance = 0.0;
+    for (var index = 1; index < points.length; index++) {
+      final previous = points[index - 1];
+      final current = points[index];
+      final latitudeDelta = (current.lat - previous.lat) * math.pi / 180;
+      final longitudeDelta = (current.lon - previous.lon) * math.pi / 180;
+      final latitude1 = previous.lat * math.pi / 180;
+      final latitude2 = current.lat * math.pi / 180;
+      final haversine =
+          math.sin(latitudeDelta / 2) * math.sin(latitudeDelta / 2) +
+          math.cos(latitude1) *
+              math.cos(latitude2) *
+              math.sin(longitudeDelta / 2) *
+              math.sin(longitudeDelta / 2);
+      distance +=
+          6371000 *
+          2 *
+          math.atan2(math.sqrt(haversine), math.sqrt(1 - haversine));
+    }
+    return distance;
+  }
+
+  Future<void> _copyCoordinates() async {
+    final position = _location.position;
+    if (position == null) return;
+    await Clipboard.setData(
+      ClipboardData(
+        text:
+            '${position.latitude.toStringAsFixed(6)}, '
+            '${position.longitude.toStringAsFixed(6)}',
+      ),
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(KurdishText.t('coordinates_copied'))),
+    );
+  }
+
   Map<String, dynamic> _pointCollection(List<Waypoint> points) => {
     'type': 'FeatureCollection',
     'features': points
@@ -385,7 +426,19 @@ class _MapScreenState extends State<MapScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(KurdishText.t('app_name')),
+        title: Row(
+          children: [
+            const Icon(Icons.landscape, color: Color(0xFF35C7A1)),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                KurdishText.t('app_name'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
         actions: [
           IconButton(
             tooltip: KurdishText.t('import_gpx'),
@@ -416,34 +469,47 @@ class _MapScreenState extends State<MapScreen> {
               ),
             ),
           PositionedDirectional(
+            top: 84,
+            start: 12,
+            end: 12,
+            child: _buildLocationCard(),
+          ),
+          PositionedDirectional(
             top: 12,
             start: 12,
             child: CompassWidget(heading: _location.heading),
           ),
           PositionedDirectional(
-            top: 78,
-            start: 12,
-            child: FloatingActionButton.small(
-              heroTag: 'locate',
-              tooltip: KurdishText.t('current_location'),
-              onPressed: _locateMe,
-              child: const Icon(Icons.my_location),
-            ),
-          ),
-          PositionedDirectional(
             top: 12,
             end: 12,
-            child: TerrainToggle(
-              value: _terrainEnabled,
-              onChanged: (value) {
-                setState(() => _terrainEnabled = value);
-                _syncMapOptions();
-              },
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                ActionChip(
+                  avatar: Icon(
+                    _satellite ? Icons.satellite_alt : Icons.map_outlined,
+                  ),
+                  label: Text(
+                    KurdishText.t(_satellite ? 'satellite' : 'topographic'),
+                  ),
+                  onPressed: () {
+                    setState(() => _satellite = !_satellite);
+                    _syncMapOptions();
+                  },
+                ),
+                TerrainToggle(
+                  value: _terrainEnabled,
+                  onChanged: (value) {
+                    setState(() => _terrainEnabled = value);
+                    _syncMapOptions();
+                  },
+                ),
+              ],
             ),
           ),
           if (_showLayerPanel)
             PositionedDirectional(
-              bottom: 86,
+              bottom: 112,
               start: 12,
               end: 12,
               child: LayerPanel(
@@ -469,65 +535,200 @@ class _MapScreenState extends State<MapScreen> {
                 },
               ),
             ),
+          if (_drawingRoute)
+            PositionedDirectional(
+              bottom: 108,
+              start: 12,
+              child: _buildRouteSummary(),
+            ),
           PositionedDirectional(
-            bottom: 16,
+            bottom: 12,
             start: 12,
             end: 12,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                FloatingActionButton.small(
-                  heroTag: 'layers',
-                  tooltip: KurdishText.t('layers'),
-                  onPressed: () =>
-                      setState(() => _showLayerPanel = !_showLayerPanel),
-                  child: const Icon(Icons.layers),
-                ),
-                FloatingActionButton.small(
-                  heroTag: 'waypoint',
-                  tooltip: KurdishText.t('add'),
-                  onPressed: _beginWaypointPick,
-                  child: const Icon(Icons.add_location_alt),
-                ),
-                FloatingActionButton.small(
-                  heroTag: 'route',
-                  tooltip: KurdishText.t(
-                    _drawingRoute ? 'finish_route' : 'draw_route',
+            child: _buildToolBar(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLocationCard() {
+    final position = _location.position;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 11, 8, 11),
+        child: Row(
+          children: [
+            Icon(
+              position == null ? Icons.gps_not_fixed : Icons.gps_fixed,
+              color: position == null
+                  ? Theme.of(context).colorScheme.outline
+                  : const Color(0xFF35C7A1),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    position == null
+                        ? KurdishText.t('location_searching')
+                        : '${position.latitude.toStringAsFixed(5)}, '
+                              '${position.longitude.toStringAsFixed(5)}',
+                    style: Theme.of(context).textTheme.titleSmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  onPressed: _toggleRouteDrawing,
-                  backgroundColor: _drawingRoute ? Colors.orange : null,
-                  child: Icon(_drawingRoute ? Icons.check : Icons.alt_route),
+                  const SizedBox(height: 2),
+                  Text(
+                    position == null
+                        ? KurdishText.t('gps_unavailable')
+                        : '${KurdishText.t('gps_accuracy')}: '
+                              '${position.accuracy.toStringAsFixed(0)} m',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: KurdishText.t('current_location'),
+              onPressed: _locateMe,
+              icon: const Icon(Icons.my_location),
+            ),
+            IconButton(
+              tooltip: KurdishText.t('copy_coordinates'),
+              onPressed: position == null ? null : _copyCoordinates,
+              icon: const Icon(Icons.content_copy),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRouteSummary() {
+    final distance = _routeDistanceMeters(_routeDraft);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.straighten, color: Color(0xFFFFC46B)),
+            const SizedBox(width: 8),
+            Text(
+              '${KurdishText.t('route_summary')}: '
+              '${(distance / 1000).toStringAsFixed(2)} km · '
+              '${_routeDraft.length} ${KurdishText.t('points')}',
+              style: Theme.of(context).textTheme.labelLarge,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildToolBar() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            _toolButton(
+              icon: Icons.layers_outlined,
+              label: KurdishText.t('layers'),
+              onPressed: () =>
+                  setState(() => _showLayerPanel = !_showLayerPanel),
+              selected: _showLayerPanel,
+            ),
+            _toolButton(
+              icon: Icons.add_location_alt_outlined,
+              label: KurdishText.t('add'),
+              onPressed: _beginWaypointPick,
+            ),
+            _toolButton(
+              icon: _drawingRoute ? Icons.check : Icons.route_outlined,
+              label: KurdishText.t(
+                _drawingRoute ? 'finish_route' : 'draw_route',
+              ),
+              onPressed: _toggleRouteDrawing,
+              selected: _drawingRoute,
+            ),
+            _toolButton(
+              icon: _trackRecorder.isRecording
+                  ? Icons.stop_circle_outlined
+                  : Icons.fiber_manual_record,
+              label: KurdishText.t(
+                _trackRecorder.isRecording
+                    ? 'stop_recording'
+                    : 'record_track',
+              ),
+              onPressed: () async {
+                if (_trackRecorder.isRecording) {
+                  _trackRecorder.stop();
+                } else if (!await _trackRecorder.start() && mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(KurdishText.t('location_denied'))),
+                  );
+                }
+                if (mounted) setState(() {});
+              },
+              selected: _trackRecorder.isRecording,
+            ),
+            _toolButton(
+              icon: Icons.file_open_outlined,
+              label: KurdishText.t('import_gpx'),
+              onPressed: _importFile,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _toolButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback onPressed,
+    bool selected = false,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Expanded(
+      child: Semantics(
+        button: true,
+        label: label,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onPressed,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  icon,
+                  color: selected
+                      ? colorScheme.primary
+                      : colorScheme.onSurfaceVariant,
                 ),
-                FloatingActionButton.small(
-                  heroTag: 'record',
-                  tooltip: _trackRecorder.isRecording
-                      ? KurdishText.t('stop_recording')
-                      : KurdishText.t('start_recording'),
-                  onPressed: () async {
-                    if (_trackRecorder.isRecording) {
-                      _trackRecorder.stop();
-                    } else if (!await _trackRecorder.start() && mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(KurdishText.t('location_denied')),
-                        ),
-                      );
-                    }
-                    if (mounted) setState(() {});
-                  },
-                  backgroundColor: _trackRecorder.isRecording
-                      ? Colors.red
-                      : null,
-                  child: Icon(
-                    _trackRecorder.isRecording
-                        ? Icons.stop
-                        : Icons.fiber_manual_record,
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: selected
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant,
                   ),
                 ),
               ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }

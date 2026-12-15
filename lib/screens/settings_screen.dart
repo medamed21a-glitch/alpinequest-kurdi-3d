@@ -54,15 +54,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
               items: [
                 DropdownMenuItem(
-                  value: Locale('ckb'),
+                  value: const Locale('ckb'),
                   child: Text(KurdishText.t('sorani')),
                 ),
                 DropdownMenuItem(
-                  value: Locale('kmr'),
+                  value: const Locale('kmr'),
                   child: Text(KurdishText.t('kurmanji')),
                 ),
                 DropdownMenuItem(
-                  value: Locale('en'),
+                  value: const Locale('en'),
                   child: Text(KurdishText.t('english')),
                 ),
               ],

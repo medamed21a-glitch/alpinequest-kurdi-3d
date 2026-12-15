@@ -42,7 +42,7 @@ class _WaypointsScreenState extends State<WaypointsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Betal'),
+            child: Text(KurdishText.t('cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),

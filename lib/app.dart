@@ -12,7 +12,7 @@ class AlpineKurdiApp extends StatefulWidget {
 }
 
 class _AlpineKurdiAppState extends State<AlpineKurdiApp> {
-  Locale _locale = const Locale('ckb');
+  Locale _locale = const Locale('kmr');
 
   void _changeLocale(Locale locale) {
     setState(() {
@@ -30,8 +30,22 @@ class _AlpineKurdiAppState extends State<AlpineKurdiApp> {
         useMaterial3: true,
         brightness: Brightness.dark,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF4CAF50),
+          seedColor: const Color(0xFF35C7A1),
           brightness: Brightness.dark,
+        ),
+        scaffoldBackgroundColor: const Color(0xFF101820),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFF101820),
+          surfaceTintColor: Colors.transparent,
+          centerTitle: false,
+        ),
+        cardTheme: CardThemeData(
+          color: const Color(0xF21A2631),
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: const BorderSide(color: Color(0x334D6675)),
+          ),
         ),
       ),
       locale: _locale,
