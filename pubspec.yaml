@@ -1,4 +1,5 @@
 name: "alpinequest_kurdi_3d"
+webview_flutter: ^4.7.0
 description: Flutter project created from the Flutter Starter Kit for Code on the Go
 publish_to: 'none'
 version: 1.0.0+1

@@ -23,6 +23,8 @@ jobs:
         run: flutter create --platforms=android --org com.example --project-name alpinequest_kurdi_3d .
       - name: Kendi Kürtçe kodumuzu geri koy
         run: cp /tmp/main.dart lib/main.dart
+      - name: İnternet iznini ekle
+        run: sed -i '/<application/i \    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
       - name: Bağımlılıkları yükle
         run: flutter pub get
       - name: APK derle
