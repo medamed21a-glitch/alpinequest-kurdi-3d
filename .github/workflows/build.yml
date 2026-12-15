@@ -25,8 +25,6 @@ jobs:
         run: cp /tmp/main.dart lib/main.dart
       - name: Bağımlılıkları yükle
         run: flutter pub get
-      - name: vmap kurulumu ve izinler
-        run: dart run vmap:setup
       - name: APK derle
         run: flutter build apk --release
       - name: APK dosyasını yükle
