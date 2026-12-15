@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main ]
   workflow_dispatch:
 
 jobs:
@@ -21,10 +21,8 @@ jobs:
         run: cp lib/main.dart /tmp/main.dart
       - name: Android dosyalarını oluştur
         run: flutter create --platforms=android --org com.example --project-name alpinequest_kurdi_3d .
-      - name: Kendi Kürtçe kodumuzu geri koy
+      - name: Kendi kodumuzu geri koy
         run: cp /tmp/main.dart lib/main.dart
-      - name: İnternet iznini ekle
-        run: sed -i '/<application/i \    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
       - name: Bağımlılıkları yükle
         run: flutter pub get
       - name: APK derle

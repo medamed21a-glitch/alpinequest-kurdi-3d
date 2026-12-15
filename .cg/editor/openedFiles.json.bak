@@ -1,0 +1,21 @@
+{
+  "allFiles": [
+    {
+      "file": "/storage/emulated/0/CodeOnTheGoProjects/alpinequest_kurdi_3d/lib/main.dart",
+      "selection": {
+        "end": {
+          "column": 1,
+          "index": 931,
+          "line": 34
+        },
+        "start": {
+          "column": 1,
+          "index": 931,
+          "line": 34
+        }
+      }
+    }
+  ],
+  "projectPath": "/storage/emulated/0/CodeOnTheGoProjects/alpinequest_kurdi_3d",
+  "selectedFile": "/storage/emulated/0/CodeOnTheGoProjects/alpinequest_kurdi_3d/lib/main.dart"
+}

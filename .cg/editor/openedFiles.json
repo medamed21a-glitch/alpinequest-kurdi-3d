@@ -5,17 +5,107 @@
       "selection": {
         "end": {
           "column": 1,
-          "index": 931,
-          "line": 34
+          "index": 909,
+          "line": 31
         },
         "start": {
           "column": 1,
-          "index": 931,
-          "line": 34
+          "index": 909,
+          "line": 31
+        }
+      }
+    },
+    {
+      "file": "/storage/emulated/0/CodeOnTheGoProjects/alpinequest_kurdi_3d/pubspec.yaml",
+      "selection": {
+        "end": {
+          "column": 15,
+          "index": 226,
+          "line": 11
+        },
+        "start": {
+          "column": 15,
+          "index": 226,
+          "line": 11
+        }
+      }
+    },
+    {
+      "file": "/storage/emulated/0/CodeOnTheGoProjects/alpinequest_kurdi_3d/lib/models/waypoint.dart",
+      "selection": {
+        "end": {
+          "column": 1,
+          "index": 220,
+          "line": 12
+        },
+        "start": {
+          "column": 1,
+          "index": 220,
+          "line": 12
+        }
+      }
+    },
+    {
+      "file": "/storage/emulated/0/CodeOnTheGoProjects/alpinequest_kurdi_3d/lib/models/track.dart",
+      "selection": {
+        "end": {
+          "column": 1,
+          "index": 283,
+          "line": 13
+        },
+        "start": {
+          "column": 1,
+          "index": 283,
+          "line": 13
+        }
+      }
+    },
+    {
+      "file": "/storage/emulated/0/CodeOnTheGoProjects/alpinequest_kurdi_3d/lib/services/gpx_service.dart",
+      "selection": {
+        "end": {
+          "column": 1,
+          "index": 1002,
+          "line": 36
+        },
+        "start": {
+          "column": 1,
+          "index": 1002,
+          "line": 36
+        }
+      }
+    },
+    {
+      "file": "/storage/emulated/0/CodeOnTheGoProjects/alpinequest_kurdi_3d/lib/screens/map_screen.dart",
+      "selection": {
+        "end": {
+          "column": 1,
+          "index": 3758,
+          "line": 141
+        },
+        "start": {
+          "column": 1,
+          "index": 3758,
+          "line": 141
+        }
+      }
+    },
+    {
+      "file": "/storage/emulated/0/CodeOnTheGoProjects/alpinequest_kurdi_3d/lib/screens/settings_screen.dart",
+      "selection": {
+        "end": {
+          "column": 1,
+          "index": 895,
+          "line": 35
+        },
+        "start": {
+          "column": 1,
+          "index": 895,
+          "line": 35
         }
       }
     }
   ],
   "projectPath": "/storage/emulated/0/CodeOnTheGoProjects/alpinequest_kurdi_3d",
-  "selectedFile": "/storage/emulated/0/CodeOnTheGoProjects/alpinequest_kurdi_3d/lib/main.dart"
+  "selectedFile": "/storage/emulated/0/CodeOnTheGoProjects/alpinequest_kurdi_3d/lib/screens/settings_screen.dart"
 }
