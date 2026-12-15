@@ -75,6 +75,42 @@ jobs:
                           break
                   end += 1
               text = text[:start] + text[end:]
+              needle = 'this.setup('
+              while needle in text:
+                  idx = text.index(needle)
+                  brace = text.find('{', 0, idx)
+                  while brace >= 0:
+                          prev_brace = text.rfind('{', 0, brace)
+                          if prev_brace < 0:
+                              break
+                  method_start = text.rfind('\n', 0, idx)
+                  line_start = method_start + 1
+                  while line_start > 0:
+                          candidate = text.rfind('\n', 0, line_start - 1) + 1
+                          candidate_line = text[candidate:text.find('\n', candidate)]
+                          if any(keyword in candidate_line for keyword in ('public ', 'private ', 'protected ')):
+                              method_start = candidate
+                              break
+                          line_start = candidate
+                  brace = text.find('{', method_start, idx)
+                  if brace < 0:
+                          break
+                  depth = 0
+                  end = brace
+                  while end < len(text):
+                          if text[end] == '{':
+                              depth += 1
+                          elif text[end] == '}':
+                              depth -= 1
+                              if depth == 0:
+                                  end += 1
+                                  break
+                          end += 1
+                  segment = text[method_start:end]
+                  if 'null' in segment:
+                          text = text[:method_start] + text[end:]
+                  else:
+                          break
           path.write_text(text)
           PY
 
