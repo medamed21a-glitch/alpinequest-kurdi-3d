@@ -12,4 +12,16 @@ class MapRoute {
       waypoints: waypoints ?? this.waypoints,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'waypoints': waypoints.map((point) => point.toJson()).toList(),
+  };
+
+  factory MapRoute.fromJson(Map<String, dynamic> json) => MapRoute(
+    name: json['name'] as String,
+    waypoints: (json['waypoints'] as List<dynamic>)
+        .map((point) => Waypoint.fromJson(point as Map<String, dynamic>))
+        .toList(),
+  );
 }

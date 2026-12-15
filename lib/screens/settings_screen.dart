@@ -5,16 +5,24 @@ import '../utils/localization.dart';
 class SettingsScreen extends StatefulWidget {
   final bool terrainEnabled;
   final bool hillshadeEnabled;
+  final bool threeDimensional;
+  final bool metric;
   final ValueChanged<bool> onTerrainChanged;
   final ValueChanged<bool> onHillshadeChanged;
+  final ValueChanged<bool> onThreeDimensionalChanged;
+  final ValueChanged<bool> onMetricChanged;
   final ValueChanged<Locale> onLocaleChanged;
 
   const SettingsScreen({
     super.key,
     required this.terrainEnabled,
     required this.hillshadeEnabled,
+    required this.threeDimensional,
+    required this.metric,
     required this.onTerrainChanged,
     required this.onHillshadeChanged,
+    required this.onThreeDimensionalChanged,
+    required this.onMetricChanged,
     required this.onLocaleChanged,
   });
 
@@ -23,7 +31,6 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  String _unit = 'metric';
   String _coordinateFormat = 'WGS84';
 
   @override
@@ -44,6 +51,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             value: widget.hillshadeEnabled,
             onChanged: widget.onHillshadeChanged,
           ),
+          SwitchListTile(
+            title: Text(KurdishText.t('three_dimensional')),
+            subtitle: Text(KurdishText.t('terrain_desc')),
+            value: widget.threeDimensional,
+            onChanged: widget.onThreeDimensionalChanged,
+          ),
           const Divider(),
           ListTile(
             title: Text(KurdishText.t('language')),
@@ -54,12 +67,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
               items: [
                 DropdownMenuItem(
-                  value: const Locale('ckb'),
-                  child: Text(KurdishText.t('sorani')),
-                ),
-                DropdownMenuItem(
                   value: const Locale('kmr'),
                   child: Text(KurdishText.t('kurmanji')),
+                ),
+                DropdownMenuItem(
+                  value: const Locale('ckb'),
+                  child: Text(KurdishText.t('sorani')),
                 ),
                 DropdownMenuItem(
                   value: const Locale('en'),
@@ -71,8 +84,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ListTile(
             title: Text(KurdishText.t('units')),
             trailing: DropdownButton<String>(
-              value: _unit,
-              onChanged: (value) => setState(() => _unit = value ?? 'metric'),
+              value: widget.metric ? 'metric' : 'imperial',
+              onChanged: (value) {
+                if (value != null) {
+                  widget.onMetricChanged(value == 'metric');
+                }
+              },
               items: [
                 DropdownMenuItem(
                   value: 'metric',
@@ -96,6 +113,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 DropdownMenuItem(value: 'UTM', child: Text('UTM')),
               ],
             ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.info_outline),
+            title: Text(KurdishText.t('about')),
+            subtitle: Text(KurdishText.t('about_description')),
           ),
         ],
       ),

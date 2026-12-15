@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import '../models/track.dart';
@@ -83,28 +84,89 @@ class GpxService {
         ),
       );
     }
+    final routeMatches = RegExp(
+      r'<rte\b[^>]*>([\s\S]*?)</rte>',
+      caseSensitive: false,
+    ).allMatches(content);
+    for (final match in routeMatches) {
+      final body = match.group(1) ?? '';
+      final points = <TrackPoint>[];
+      final pointMatches = RegExp(
+        r'<rtept\b[^>]*lat="([^"]+)"[^>]*lon="([^"]+)"[^>]*>',
+        caseSensitive: false,
+      ).allMatches(body);
+      for (final point in pointMatches) {
+        final latitude = double.tryParse(point.group(1)!);
+        final longitude = double.tryParse(point.group(2)!);
+        if (latitude != null && longitude != null) {
+          points.add(TrackPoint(lat: latitude, lon: longitude));
+        }
+      }
+      if (points.length > 1) {
+        tracks.add(
+          Track(
+            name: _tagValue(body, 'name') ?? KurdishText.t('routes'),
+            points: points,
+          ),
+        );
+      }
+    }
     return GpxData(waypoints: waypoints, tracks: tracks);
   }
 
   static GpxData _parseKmlOrGeoJson(String content) {
     final waypoints = <Waypoint>[];
+    final tracks = <Track>[];
     if (content.trimLeft().startsWith('{')) {
-      final coordinatePattern = RegExp(
-        r'"coordinates"\s*:\s*\[\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)',
-        caseSensitive: false,
-      );
+      final decoded = jsonDecode(content);
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException('GeoJSON root must be an object.');
+      }
+      final features = decoded['type'] == 'FeatureCollection'
+          ? decoded['features'] as List<dynamic>? ?? const []
+          : [decoded];
       var index = 1;
-      for (final match in coordinatePattern.allMatches(content)) {
-        waypoints.add(
-          Waypoint(
-            lat: double.parse(match.group(2)!),
-            lon: double.parse(match.group(1)!),
-            name: '${KurdishText.t('waypoints')} $index',
-          ),
-        );
+      for (final item in features) {
+        if (item is! Map<String, dynamic>) continue;
+        final feature = item['type'] == 'Feature' ? item : null;
+        final geometry =
+            feature?['geometry'] as Map<String, dynamic>? ?? item;
+        if (geometry == null) continue;
+        final properties =
+            feature?['properties'] as Map<String, dynamic>? ?? const {};
+        final name =
+            properties['name'] as String? ??
+            '${KurdishText.t('waypoints')} $index';
+        final coordinates = geometry['coordinates'];
+        switch (geometry['type']) {
+          case 'Point':
+            final point = _geoJsonPoint(coordinates);
+            if (point != null) {
+              waypoints.add(
+                Waypoint(lat: point.lat, lon: point.lon, name: name),
+              );
+            }
+            break;
+          case 'LineString':
+            final points = _geoJsonLine(coordinates);
+            if (points.length > 1) tracks.add(Track(name: name, points: points));
+            break;
+          case 'MultiLineString':
+            if (coordinates is List<dynamic>) {
+              for (final line in coordinates) {
+                final points = _geoJsonLine(line);
+                if (points.length > 1) {
+                  tracks.add(
+                    Track(name: '$name ${tracks.length + 1}', points: points),
+                  );
+                }
+              }
+              break;
+            }
+        }
         index++;
       }
-      return GpxData(waypoints: waypoints, tracks: const []);
+      return GpxData(waypoints: waypoints, tracks: tracks);
     }
 
     final placemarks = RegExp(
@@ -116,6 +178,16 @@ class GpxService {
       final body = placemark.group(0)!;
       final name =
           _tagValue(body, 'name') ?? '${KurdishText.t('waypoints')} $index';
+      final lineCoordinates = RegExp(
+        r'<LineString\b[\s\S]*?<coordinates>([\s\S]*?)</coordinates>',
+        caseSensitive: false,
+      ).firstMatch(body)?.group(1);
+      if (lineCoordinates != null) {
+        final points = _coordinateLine(lineCoordinates);
+        if (points.length > 1) tracks.add(Track(name: name, points: points));
+        index++;
+        continue;
+      }
       final coordinate = _tagValue(body, 'coordinates');
       if (coordinate != null) {
         final first = coordinate.trim().split(RegExp(r'\s+')).first;
@@ -130,7 +202,33 @@ class GpxService {
       }
       index++;
     }
-    return GpxData(waypoints: waypoints, tracks: const []);
+    return GpxData(waypoints: waypoints, tracks: tracks);
+  }
+
+  static TrackPoint? _geoJsonPoint(Object? value) {
+    if (value is! List || value.length < 2) return null;
+    final longitude = value[0];
+    final latitude = value[1];
+    if (longitude is! num || latitude is! num) return null;
+    return TrackPoint(lat: latitude.toDouble(), lon: longitude.toDouble());
+  }
+
+  static List<TrackPoint> _geoJsonLine(Object? value) {
+    if (value is! List) return [];
+    return value.map(_geoJsonPoint).whereType<TrackPoint>().toList();
+  }
+
+  static List<TrackPoint> _coordinateLine(String coordinates) {
+    final result = <TrackPoint>[];
+    for (final coordinate in coordinates.trim().split(RegExp(r'\s+'))) {
+      final parts = coordinate.split(',');
+      if (parts.length < 2) continue;
+      final longitude = double.tryParse(parts[0]);
+      final latitude = double.tryParse(parts[1]);
+      if (longitude == null || latitude == null) continue;
+      result.add(TrackPoint(lat: latitude, lon: longitude));
+    }
+    return result;
   }
 
   static List<Waypoint> _parseCsv(String content) {
@@ -198,7 +296,7 @@ class GpxService {
     return buffer.toString();
   }
 
-  static String toKml(List<Waypoint> waypoints) {
+  static String toKml(List<Waypoint> waypoints, {List<Track> tracks = const []}) {
     final buffer = StringBuffer(
       '<?xml version="1.0" encoding="UTF-8"?>\n'
       '<kml xmlns="http://www.opengis.net/kml/2.2"><Document>',
@@ -210,8 +308,51 @@ class GpxService {
         '<Point><coordinates>${waypoint.lon},${waypoint.lat}</coordinates></Point></Placemark>',
       );
     }
+    for (final track in tracks) {
+      if (track.points.length < 2) continue;
+      final coordinates = track.points
+          .map((point) => '${point.lon},${point.lat}')
+          .join(' ');
+      buffer.writeln(
+        '<Placemark><name>${_escapeXml(track.name)}</name>'
+        '<LineString><coordinates>$coordinates</coordinates></LineString></Placemark>',
+      );
+    }
     buffer.write('</Document></kml>');
     return buffer.toString();
+  }
+
+  static String toGeoJson(List<Waypoint> waypoints, List<Track> tracks) {
+    final features = <Map<String, dynamic>>[
+      ...waypoints.map(
+        (waypoint) => {
+          'type': 'Feature',
+          'properties': {
+            'name': waypoint.name,
+            'description': waypoint.description,
+            'icon': waypoint.icon,
+            'color': waypoint.color,
+          },
+          'geometry': {
+            'type': 'Point',
+            'coordinates': [waypoint.lon, waypoint.lat],
+          },
+        },
+      ),
+      ...tracks.where((track) => track.points.length > 1).map(
+        (track) => {
+          'type': 'Feature',
+          'properties': {'name': track.name},
+          'geometry': {
+            'type': 'LineString',
+            'coordinates': track.points
+                .map((point) => [point.lon, point.lat])
+                .toList(),
+          },
+        },
+      ),
+    ];
+    return jsonEncode({'type': 'FeatureCollection', 'features': features});
   }
 
   static String toCsv(List<Waypoint> waypoints) {
