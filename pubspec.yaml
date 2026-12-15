@@ -9,6 +9,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
   vmap: 0.31.2
   kurdish_localization_plus: 1.2.1
   geoxml: 2.6.2

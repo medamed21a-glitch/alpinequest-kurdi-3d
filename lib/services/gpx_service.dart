@@ -1,7 +1,5 @@
 import 'dart:io';
 
-import 'package:geoxml/geoxml.dart';
-
 import '../models/track.dart';
 import '../models/waypoint.dart';
 
@@ -18,34 +16,7 @@ class GpxService {
     final lowerName = file.path.toLowerCase();
 
     if (lowerName.endsWith('.gpx')) {
-      try {
-        final geoXml = GeoXml();
-        final gpx = geoXml.parseGpx(content);
-        final waypoints = gpx.waypoints
-            .map((w) => Waypoint(
-                  lat: w.point.latitude,
-                  lon: w.point.longitude,
-                  name: w.name ?? 'Bê nav',
-                  description: w.description,
-                ))
-            .toList();
-        final tracks = gpx.tracks
-            .map((t) => Track(
-                  name: t.name ?? 'Şopê bê nav',
-                  points: t.segments
-                      .expand((segment) => segment.points)
-                      .map((point) => TrackPoint(
-                            lat: point.point.latitude,
-                            lon: point.point.longitude,
-                            elevation: point.elevation,
-                          ))
-                      .toList(),
-                ))
-            .toList();
-        return GpxData(waypoints: waypoints, tracks: tracks);
-      } catch (_) {
-        return _parseSimpleXml(content);
-      }
+      return _parseSimpleXml(content);
     }
 
     if (lowerName.endsWith('.kml') || lowerName.endsWith('.geojson')) {
