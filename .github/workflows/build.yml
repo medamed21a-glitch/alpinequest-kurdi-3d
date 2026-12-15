@@ -44,6 +44,7 @@ jobs:
         run: |
           COMPASS_GRADLE="$HOME/.pub-cache/hosted/pub.dev/flutter_compass-0.7.0/android/build.gradle"
           sed -i 's/jcenter()/mavenCentral()/g' "$COMPASS_GRADLE"
+          grep -q "namespace" "$COMPASS_GRADLE" || sed -i '/android {/a\    namespace "com.hemanthrajv.fluttercompass"' "$COMPASS_GRADLE"
 
       - name: Kodê analîz bike
         run: flutter analyze --no-fatal-infos
