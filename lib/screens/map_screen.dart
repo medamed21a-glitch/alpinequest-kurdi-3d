@@ -128,13 +128,13 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   Future<void> _importFile() async {
-    final result = await FilePicker.platform.pickFiles(
+    final result = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['gpx', 'kml', 'geojson', 'csv'],
     );
-    if (result == null || result.files.single.path == null) return;
+    if (result.isEmpty || result.first.path == null) return;
 
-    final data = await GpxService.parseFile(File(result.files.single.path!));
+    final data = await GpxService.parseFile(File(result.first.path!));
     setState(() {
       _waypoints.addAll(data.waypoints);
       _tracks.addAll(data.tracks);

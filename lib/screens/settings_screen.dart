@@ -52,7 +52,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onChanged: (locale) {
                 if (locale != null) widget.onLocaleChanged(locale);
               },
-              items: const [
+              items: [
                 DropdownMenuItem(
                   value: Locale('ckb'),
                   child: Text(KurdishText.t('sorani')),
