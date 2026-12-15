@@ -140,6 +140,51 @@ class _MapScreenState extends State<MapScreen> {
     _scheduleSave();
   }
 
+  Future<void> _showMapStylePicker() async {
+    final style = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: false,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Text(
+                KurdishText.t('map_style'),
+                style: Theme.of(sheetContext).textTheme.titleLarge,
+              ),
+            ),
+            for (final value in const [
+              'topographic',
+              'satellite',
+              'hybrid',
+              'dark_map',
+            ])
+              ListTile(
+                leading: Icon(
+                  value == 'satellite' || value == 'hybrid'
+                      ? Icons.satellite_alt
+                      : value == 'dark_map'
+                      ? Icons.dark_mode
+                      : Icons.map_outlined,
+                ),
+                title: Text(KurdishText.t(value)),
+                trailing: _mapStyle == value
+                    ? const Icon(Icons.check_circle, color: Color(0xFF35C7A1))
+                    : null,
+                onTap: () => Navigator.pop(sheetContext, value),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (style == null) return;
+    setState(() => _mapStyle = style);
+    _syncMapOptions();
+    _scheduleSave();
+  }
+
   void _onMapDataChanged() {
     if (mounted) setState(() {});
     _syncMapData();
@@ -1147,15 +1192,7 @@ class _MapScreenState extends State<MapScreen> {
                   label: Text(
                     KurdishText.t(_mapStyle == 'topographic' ? 'topographic' : _mapStyle),
                   ),
-                  onPressed: () {
-                    setState(() {
-                      _mapStyle = _mapStyle == 'satellite'
-                          ? 'topographic'
-                          : 'satellite';
-                    });
-                    _syncMapOptions();
-                    _scheduleSave();
-                  },
+                  onPressed: _showMapStylePicker,
                 ),
                 TerrainToggle(
                   value: _terrainEnabled,

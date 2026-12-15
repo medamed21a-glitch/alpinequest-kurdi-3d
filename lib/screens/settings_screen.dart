@@ -60,58 +60,93 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const Divider(),
           ListTile(
             title: Text(KurdishText.t('language')),
-            trailing: DropdownButton<Locale>(
-              value: Localizations.localeOf(context),
-              onChanged: (locale) {
-                if (locale != null) widget.onLocaleChanged(locale);
+            trailing: PopupMenuButton<String>(
+              tooltip: KurdishText.t('language'),
+              onSelected: (code) {
+                widget.onLocaleChanged(Locale(code));
               },
-              items: [
-                DropdownMenuItem(
-                  value: const Locale('kmr'),
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  value: 'kmr',
                   child: Text(KurdishText.t('kurmanji')),
                 ),
-                DropdownMenuItem(
-                  value: const Locale('ckb'),
+                PopupMenuItem(
+                  value: 'ckb',
                   child: Text(KurdishText.t('sorani')),
                 ),
-                DropdownMenuItem(
-                  value: const Locale('en'),
+                PopupMenuItem(
+                  value: 'en',
                   child: Text(KurdishText.t('english')),
                 ),
               ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      KurdishText.t(
+                        KurdishText.locale.languageCode == 'kmr'
+                            ? 'kurmanji'
+                            : KurdishText.locale.languageCode == 'ckb'
+                            ? 'sorani'
+                            : 'english',
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Icon(Icons.arrow_drop_down),
+                  ],
+                ),
+              ),
             ),
           ),
           ListTile(
             title: Text(KurdishText.t('units')),
-            trailing: DropdownButton<String>(
-              value: widget.metric ? 'metric' : 'imperial',
-              onChanged: (value) {
-                if (value != null) {
-                  widget.onMetricChanged(value == 'metric');
-                }
-              },
-              items: [
-                DropdownMenuItem(
-                  value: 'metric',
-                  child: Text(KurdishText.t('metric')),
-                ),
-                DropdownMenuItem(
-                  value: 'imperial',
+            trailing: PopupMenuButton<bool>(
+              tooltip: KurdishText.t('units'),
+              onSelected: widget.onMetricChanged,
+              itemBuilder: (context) => [
+                PopupMenuItem(value: true, child: Text(KurdishText.t('metric'))),
+                PopupMenuItem(
+                  value: false,
                   child: Text(KurdishText.t('imperial')),
                 ),
               ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      KurdishText.t(widget.metric ? 'metric' : 'imperial'),
+                    ),
+                    const SizedBox(width: 4),
+                    const Icon(Icons.arrow_drop_down),
+                  ],
+                ),
+              ),
             ),
           ),
           ListTile(
             title: Text(KurdishText.t('coordinates')),
-            trailing: DropdownButton<String>(
-              value: _coordinateFormat,
-              onChanged: (value) =>
-                  setState(() => _coordinateFormat = value ?? 'WGS84'),
-              items: const [
-                DropdownMenuItem(value: 'WGS84', child: Text('WGS84')),
-                DropdownMenuItem(value: 'UTM', child: Text('UTM')),
+            trailing: PopupMenuButton<String>(
+              tooltip: KurdishText.t('coordinates'),
+              onSelected: (value) => setState(() => _coordinateFormat = value),
+              itemBuilder: (context) => const [
+                PopupMenuItem(value: 'WGS84', child: Text('WGS84')),
+                PopupMenuItem(value: 'UTM', child: Text('UTM')),
               ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(_coordinateFormat),
+                    const SizedBox(width: 4),
+                    const Icon(Icons.arrow_drop_down),
+                  ],
+                ),
+              ),
             ),
           ),
           ListTile(
