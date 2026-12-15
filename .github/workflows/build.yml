@@ -17,16 +17,35 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
+
       - name: Kodumuzu yedekle
         run: cp lib/main.dart /tmp/main.dart
+
       - name: Android dosyalarını oluştur
         run: flutter create --platforms=android --org com.example --project-name alpinequest_kurdi_3d .
+
       - name: Kendi kodumuzu geri koy
         run: cp /tmp/main.dart lib/main.dart
+
+      - name: AGP sürümünü 8.2.1 yap (vmap uyumluluğu)
+        run: |
+          sed -i "s/id \"com.android.application\" version \"[0-9.]*\"/id \"com.android.application\" version \"8.2.1\"/" android/settings.gradle
+          sed -i "s/id \"com.android.library\" version \"[0-9.]*\"/id \"com.android.library\" version \"8.2.1\"/" android/settings.gradle
+
+      - name: AndroidManifest'e FlutterGPU ve INTERNET ekle (vmap manuel kurulum)
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          # INTERNET izni
+          sed -i '/<manifest/a \    <uses-permission android:name="android.permission.INTERNET"/>' "$MANIFEST"
+          # EnableFlutterGPU meta-data
+          sed -i '/<application/a \        <meta-data android:name="io.flutter.embedding.android.EnableFlutterGPU" android:value="true"/>' "$MANIFEST"
+
       - name: Bağımlılıkları yükle
         run: flutter pub get
+
       - name: APK derle
         run: flutter build apk --release
+
       - name: APK dosyasını yükle
         uses: actions/upload-artifact@v4
         with:
