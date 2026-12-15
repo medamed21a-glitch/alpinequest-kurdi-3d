@@ -46,6 +46,48 @@ jobs:
           COMPASS_GRADLE="$HOME/.pub-cache/hosted/pub.dev/flutter_compass-0.7.0/android/build.gradle"
           sed -i 's/jcenter()/mavenCentral()/g' "$COMPASS_GRADLE"
           grep -q "namespace" "$COMPASS_GRADLE" || sed -i '/android {/a\    namespace "com.hemanthrajv.fluttercompass"' "$COMPASS_GRADLE"
+          python3 <<'PY'
+          from pathlib import Path
+
+          path = Path.home() / '.pub-cache/hosted/pub.dev/file_picker-6.1.1/android/src/main/java/com/mr/flutter/plugin/filepicker/FilePickerPlugin.java'
+          text = path.read_text()
+          lines = text.splitlines(keepends=True)
+          remove_ranges = []
+
+          for index, line in enumerate(lines):
+              if 'PluginRegistry.Registrar' not in line:
+                  continue
+              declaration = index
+              while declaration >= 0:
+                  stripped = lines[declaration].strip()
+                  if stripped.startswith(('public ', 'private ', 'protected ')):
+                      break
+                  declaration -= 1
+              if declaration < 0:
+                  continue
+
+              brace_index = sum(len(part) for part in lines[:declaration])
+              brace_pos = text.find('{', brace_index)
+              if brace_pos < 0:
+                  continue
+              depth = 0
+              end = brace_pos
+              while end < len(text):
+                  if text[end] == '{':
+                      depth += 1
+                  elif text[end] == '}':
+                      depth -= 1
+                      if depth == 0:
+                          end += 1
+                          break
+                  end += 1
+              declaration_pos = brace_index
+              remove_ranges.append((declaration_pos, end))
+
+          for start, end in sorted(set(remove_ranges), reverse=True):
+              text = text[:start] + text[end:]
+          path.write_text(text)
+          PY
 
       - name: Kodê analîz bike
         run: flutter analyze --no-fatal-infos
