@@ -1072,7 +1072,15 @@ class _MapScreenState extends State<MapScreen> {
       appBar: AppBar(
         title: Row(
           children: [
-            const Icon(Icons.landscape, color: Color(0xFF35C7A1)),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.asset(
+                'assets/app_logo.png',
+                width: 38,
+                height: 38,
+                fit: BoxFit.cover,
+              ),
+            ),
             const SizedBox(width: 10),
             Flexible(
               child: Text(
@@ -1124,10 +1132,12 @@ class _MapScreenState extends State<MapScreen> {
                             width: 1.5,
                           ),
                         ),
-                        child: const Icon(
-                          Icons.landscape,
-                          size: 48,
-                          color: Color(0xFF2ECC71),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(24),
+                          child: Image.asset(
+                            'assets/app_logo.png',
+                            fit: BoxFit.cover,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 18),
