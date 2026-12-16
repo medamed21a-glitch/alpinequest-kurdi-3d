@@ -56,6 +56,7 @@ class _MapScreenState extends State<MapScreen> {
   bool _terrainEnabled = true;
   bool _hillshadeEnabled = true;
   String _mapStyle = 'topographic';
+  bool _showStyleOptions = false;
   bool _drawingRoute = false;
   bool _measuring = false;
   bool _threeDimensional = true;
@@ -168,41 +169,11 @@ class _MapScreenState extends State<MapScreen> {
     _scheduleSave();
   }
 
-  Future<void> _showMapStylePicker() async {
-    final style = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(KurdishText.t('map_style')),
-        contentPadding: const EdgeInsets.symmetric(vertical: 8),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final value in const [
-              'topographic',
-              'satellite',
-              'hybrid',
-              'dark_map',
-            ])
-              ListTile(
-                leading: Icon(
-                  value == 'satellite' || value == 'hybrid'
-                      ? Icons.satellite_alt
-                      : value == 'dark_map'
-                      ? Icons.dark_mode
-                      : Icons.map_outlined,
-                ),
-                title: Text(KurdishText.t(value)),
-                trailing: _mapStyle == value
-                    ? const Icon(Icons.check_circle, color: Color(0xFF35C7A1))
-                    : null,
-                onTap: () => Navigator.pop(dialogContext, value),
-              ),
-          ],
-        ),
-      ),
-    );
-    if (style == null || !mounted) return;
-    setState(() => _mapStyle = style);
+  void _selectMapStyle(String style) {
+    setState(() {
+      _mapStyle = style;
+      _showStyleOptions = false;
+    });
     _syncMapOptions();
     _scheduleSave();
   }
@@ -1292,21 +1263,21 @@ class _MapScreenState extends State<MapScreen> {
               ),
             ),
           PositionedDirectional(
-            top: 84,
+            top: _showStyleOptions ? 320 : 84,
             start: 12,
             end: 76,
             child: _buildLocationCard(),
           ),
           if (_navigationTarget != null)
             PositionedDirectional(
-              top: 158,
+              top: _showStyleOptions ? 394 : 158,
               start: 12,
               end: 76,
               child: _buildNavigationCard(),
             ),
           if (_inspectedPoint != null && _navigationTarget == null)
             PositionedDirectional(
-              top: 158,
+              top: _showStyleOptions ? 394 : 158,
               start: 12,
               end: 76,
               child: _buildInspectionCard(),
@@ -1332,14 +1303,80 @@ class _MapScreenState extends State<MapScreen> {
                     ? Icons.satellite_alt
                     : Icons.map_outlined,
               ),
-              label: Text(KurdishText.t(_mapStyle)),
-              onPressed: _showMapStylePicker,
+              label: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(KurdishText.t(_mapStyle)),
+                  Icon(
+                    _showStyleOptions
+                        ? Icons.expand_less
+                        : Icons.expand_more,
+                    size: 18,
+                  ),
+                ],
+              ),
+              onPressed: () =>
+                  setState(() => _showStyleOptions = !_showStyleOptions),
             ),
           ),
+          if (_showStyleOptions)
+            PositionedDirectional(
+              top: 60,
+              end: 12,
+              child: Card(
+                child: SizedBox(
+                  width: 230,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsetsDirectional.fromSTEB(
+                          16,
+                          12,
+                          16,
+                          4,
+                        ),
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(
+                            KurdishText.t('map_style'),
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                        ),
+                      ),
+                      for (final style in const [
+                        'topographic',
+                        'satellite',
+                        'hybrid',
+                        'dark_map',
+                      ])
+                        ListTile(
+                          dense: true,
+                          leading: Icon(
+                            style == 'satellite' || style == 'hybrid'
+                                ? Icons.satellite_alt
+                                : style == 'dark_map'
+                                ? Icons.dark_mode
+                                : Icons.map_outlined,
+                          ),
+                          title: Text(KurdishText.t(style)),
+                          trailing: _mapStyle == style
+                              ? const Icon(
+                                  Icons.check_circle,
+                                  color: Color(0xFF35C7A1),
+                                )
+                              : null,
+                          onTap: () => _selectMapStyle(style),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           PositionedDirectional(
             top: _navigationTarget != null || _inspectedPoint != null
-                ? 254
-                : 194,
+                ? (_showStyleOptions ? 490 : 254)
+                : (_showStyleOptions ? 414 : 194),
             end: 12,
             child: Column(
               children: [
@@ -1710,17 +1747,34 @@ class _MapScreenState extends State<MapScreen> {
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
             ),
-            SwitchListTile(
-              title: Text(KurdishText.t('satellite')),
-              value: _mapStyle == 'satellite',
-              onChanged: (value) {
-                setState(
-                  () => _mapStyle = value ? 'satellite' : 'topographic',
-                );
-                _syncMapOptions();
-                _scheduleSave();
-              },
+            ListTile(
+              leading: const Icon(Icons.layers_outlined),
+              title: Text(KurdishText.t('map_style')),
             ),
+            for (final style in const [
+              'topographic',
+              'satellite',
+              'hybrid',
+              'dark_map',
+            ])
+              ListTile(
+                dense: true,
+                leading: Icon(
+                  style == 'satellite' || style == 'hybrid'
+                      ? Icons.satellite_alt
+                      : style == 'dark_map'
+                      ? Icons.dark_mode
+                      : Icons.map_outlined,
+                ),
+                title: Text(KurdishText.t(style)),
+                trailing: _mapStyle == style
+                    ? const Icon(Icons.check_circle, color: Color(0xFF35C7A1))
+                    : null,
+                onTap: () {
+                  _selectMapStyle(style);
+                  _scaffoldKey.currentState?.closeDrawer();
+                },
+              ),
             ListTile(
               leading: const Icon(Icons.place),
               title: Text(KurdishText.t('waypoints')),
