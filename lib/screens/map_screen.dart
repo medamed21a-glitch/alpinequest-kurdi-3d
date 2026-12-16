@@ -654,6 +654,12 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   Future<void> _openSettings() async {
+    final scaffold = _scaffoldKey.currentState;
+    if (scaffold?.isDrawerOpen ?? false) {
+      scaffold!.closeDrawer();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+    if (!mounted) return;
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -690,14 +696,17 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-  void _openTools() {
-    _scaffoldKey.currentState?.closeDrawer();
-    unawaited(_showTools());
+  Future<void> _openTools() async {
+    final scaffold = _scaffoldKey.currentState;
+    if (scaffold?.isDrawerOpen ?? false) {
+      scaffold!.closeDrawer();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+    if (!mounted) return;
+    await _showTools();
   }
 
   Future<void> _showTools() async {
-    await Future<void>.delayed(const Duration(milliseconds: 200));
-    if (!mounted) return;
     await showModalBottomSheet<void>(
       context: context,
       builder: (context) => SafeArea(
@@ -741,6 +750,10 @@ class _MapScreenState extends State<MapScreen> {
               title: Text(KurdishText.t('north')),
               onTap: () {
                 Navigator.pop(context);
+                if (!_mapReady) {
+                  _showMessage(KurdishText.t('map_unavailable'));
+                  return;
+                }
                 unawaited(_controller.runJavaScript('window.northUp();'));
               },
             ),
@@ -793,6 +806,10 @@ class _MapScreenState extends State<MapScreen> {
         coordinates[1] > 180 ||
         !coordinates[1].isFinite) {
       _showMessage(KurdishText.t('invalid_coordinates'));
+      return;
+    }
+    if (!_mapReady) {
+      _showMessage(KurdishText.t('map_unavailable'));
       return;
     }
     unawaited(
@@ -1092,8 +1109,9 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   Future<void> _copyCoordinates() async {
+    if (_location.position == null) await _locateMe();
     final position = _location.position;
-    if (position == null) return;
+    if (position == null || !mounted) return;
     await Clipboard.setData(
       ClipboardData(
         text:
@@ -1841,10 +1859,7 @@ class _MapScreenState extends State<MapScreen> {
             ListTile(
               leading: const Icon(Icons.settings),
               title: Text(KurdishText.t('settings')),
-              onTap: () {
-                _scaffoldKey.currentState?.closeDrawer();
-                _openSettings();
-              },
+              onTap: _openSettings,
             ),
           ],
         ),
