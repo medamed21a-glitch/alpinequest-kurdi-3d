@@ -49,21 +49,27 @@ class LayerPanel extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            DropdownButtonFormField<String>(
-              value: mapStyle,
-              decoration: InputDecoration(
-                labelText: KurdishText.t('map_style'),
-                border: const OutlineInputBorder(),
-              ),
-              items: [
-                _style('topographic'),
-                _style('satellite'),
-                _style('hybrid'),
-                _style('dark_map'),
+            Text(
+              KurdishText.t('map_style'),
+              style: Theme.of(context).textTheme.labelLarge,
+            ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final style in const [
+                  'topographic',
+                  'satellite',
+                  'hybrid',
+                  'dark_map',
+                ])
+                  ChoiceChip(
+                    label: Text(KurdishText.t(style)),
+                    selected: mapStyle == style,
+                    onSelected: (_) => onMapStyleChanged(style),
+                  ),
               ],
-              onChanged: (value) {
-                if (value != null) onMapStyleChanged(value);
-              },
             ),
             _slider(KurdishText.t('opacity'), opacity, onOpacityChanged),
             _slider(KurdishText.t('contrast'), contrast, onContrastChanged),
@@ -84,11 +90,6 @@ class LayerPanel extends StatelessWidget {
       ),
     );
   }
-
-  DropdownMenuItem<String> _style(String value) => DropdownMenuItem(
-    value: value,
-    child: Text(KurdishText.t(value)),
-  );
 
   Widget _slider(
     String label,

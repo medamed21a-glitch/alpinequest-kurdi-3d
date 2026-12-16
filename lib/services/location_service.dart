@@ -29,7 +29,7 @@ class LocationService extends ChangeNotifier {
         Geolocator.getPositionStream(
           locationSettings: const LocationSettings(
             accuracy: LocationAccuracy.best,
-            distanceFilter: 2,
+            distanceFilter: 10,
           ),
         ).listen((value) {
           position = value;

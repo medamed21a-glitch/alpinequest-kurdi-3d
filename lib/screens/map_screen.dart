@@ -51,10 +51,11 @@ class _MapScreenState extends State<MapScreen> {
   final List<MapRoute> _routes = [];
   final List<Waypoint> _measurementPoints = [];
   bool _mapReady = false;
+  bool _mapLoadFailed = false;
+  bool _mapTileWarningShown = false;
   bool _terrainEnabled = true;
   bool _hillshadeEnabled = true;
   String _mapStyle = 'topographic';
-  bool _showLayerPanel = false;
   bool _drawingRoute = false;
   bool _measuring = false;
   bool _threeDimensional = true;
@@ -68,6 +69,9 @@ class _MapScreenState extends State<MapScreen> {
   Waypoint? _inspectedPoint;
   double? _inspectedElevation;
   Timer? _saveTimer;
+  Timer? _mapLoadTimer;
+  Timer? _recordingUiTimer;
+  Timer? _recordingSaveTimer;
   String? _pickMode;
   double _opacity = 1;
   double _contrast = 0.5;
@@ -83,12 +87,11 @@ class _MapScreenState extends State<MapScreen> {
       ..addJavaScriptChannel(
         'MapBridge',
         onMessageReceived: (message) => _onMapMessage(message.message),
-      )
-      ..loadHtmlString(_mapHtml);
+      );
+    _loadMap();
     _location.addListener(_onLocationChanged);
     _trackRecorder.addListener(_onMapDataChanged);
     unawaited(_restoreData());
-    unawaited(_location.start());
     unawaited(_offline.load());
   }
 
@@ -97,6 +100,9 @@ class _MapScreenState extends State<MapScreen> {
     _location.removeListener(_onLocationChanged);
     _trackRecorder.removeListener(_onMapDataChanged);
     _saveTimer?.cancel();
+    _mapLoadTimer?.cancel();
+    _recordingUiTimer?.cancel();
+    _recordingSaveTimer?.cancel();
     _location.dispose();
     _trackRecorder.dispose();
     _offline.dispose();
@@ -113,6 +119,28 @@ class _MapScreenState extends State<MapScreen> {
     if (mounted) setState(() {});
     _syncLocation();
     _followCurrentLocation();
+  }
+
+  void _loadMap() {
+    _mapLoadTimer?.cancel();
+    _mapLoadTimer = Timer(const Duration(seconds: 15), () {
+      if (!mounted || _mapReady) return;
+      setState(() => _mapLoadFailed = true);
+    });
+    unawaited(
+      _controller.loadHtmlString(_mapHtml).catchError((Object error) {
+        if (mounted) setState(() => _mapLoadFailed = true);
+      }),
+    );
+  }
+
+  void _retryMapLoad() {
+    if (!mounted) return;
+    setState(() {
+      _mapReady = false;
+      _mapLoadFailed = false;
+    });
+    _loadMap();
   }
 
   void _followCurrentLocation() {
@@ -141,20 +169,14 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   Future<void> _showMapStylePicker() async {
-    final style = await showModalBottomSheet<String>(
+    final style = await showDialog<String>(
       context: context,
-      isScrollControlled: false,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
+      builder: (dialogContext) => AlertDialog(
+        title: Text(KurdishText.t('map_style')),
+        contentPadding: const EdgeInsets.symmetric(vertical: 8),
+        content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Text(
-                KurdishText.t('map_style'),
-                style: Theme.of(sheetContext).textTheme.titleLarge,
-              ),
-            ),
             for (final value in const [
               'topographic',
               'satellite',
@@ -173,33 +195,98 @@ class _MapScreenState extends State<MapScreen> {
                 trailing: _mapStyle == value
                     ? const Icon(Icons.check_circle, color: Color(0xFF35C7A1))
                     : null,
-                onTap: () => Navigator.pop(sheetContext, value),
+                onTap: () => Navigator.pop(dialogContext, value),
               ),
           ],
         ),
       ),
     );
-    if (style == null) return;
+    if (style == null || !mounted) return;
     setState(() => _mapStyle = style);
     _syncMapOptions();
     _scheduleSave();
   }
 
+  Future<void> _showLayers() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => SafeArea(
+        child: SingleChildScrollView(
+          child: LayerPanel(
+            opacity: _opacity,
+            contrast: _contrast,
+            saturation: _saturation,
+            terrainExaggeration: _terrainExaggeration,
+            mapStyle: _mapStyle,
+            onOpacityChanged: (value) {
+              setState(() => _opacity = value);
+              _syncMapOptions();
+              _scheduleSave();
+            },
+            onContrastChanged: (value) {
+              setState(() => _contrast = value);
+              _syncMapOptions();
+              _scheduleSave();
+            },
+            onSaturationChanged: (value) {
+              setState(() => _saturation = value);
+              _syncMapOptions();
+              _scheduleSave();
+            },
+            onTerrainExaggerationChanged: (value) {
+              setState(() => _terrainExaggeration = value);
+              _syncMapOptions();
+              _scheduleSave();
+            },
+            onMapStyleChanged: (value) {
+              setState(() => _mapStyle = value);
+              _syncMapOptions();
+              _scheduleSave();
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
   void _onMapDataChanged() {
-    if (mounted) setState(() {});
-    _syncMapData();
-    _scheduleSave();
+    _recordingUiTimer ??= Timer(const Duration(seconds: 1), () {
+      _recordingUiTimer = null;
+      if (!mounted) return;
+      setState(() {});
+      _syncMapData();
+    });
+    _recordingSaveTimer ??= Timer(const Duration(seconds: 20), () {
+      _recordingSaveTimer = null;
+      _scheduleSave();
+    });
   }
 
   void _onMapMessage(String message) {
     final event = jsonDecode(message) as Map<String, dynamic>;
     switch (event['type']) {
       case 'ready':
+        _mapLoadTimer?.cancel();
+        _mapLoadFailed = false;
         _mapReady = true;
+        if (mounted) setState(() {});
         _syncMapOptions();
         _syncMapData();
         _syncLocation();
         _followCurrentLocation();
+        break;
+      case 'error':
+        if (!_mapReady && mounted) {
+          _mapLoadTimer?.cancel();
+          setState(() => _mapLoadFailed = true);
+        }
+        break;
+      case 'tileError':
+        if (!_mapTileWarningShown && mounted) {
+          _mapTileWarningShown = true;
+          _showMessage(KurdishText.t('map_tiles_error'));
+        }
         break;
       case 'view':
         _mapZoom = (event['zoom'] as num).toDouble();
@@ -406,6 +493,10 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   void _beginWaypointPick() {
+    if (!_mapReady) {
+      _showMessage(KurdishText.t('map_unavailable'));
+      return;
+    }
     _drawingRoute = false;
     _measuring = false;
     _pickMode = 'waypoint';
@@ -417,6 +508,10 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   void _toggleRouteDrawing() {
+    if (!_mapReady) {
+      _showMessage(KurdishText.t('map_unavailable'));
+      return;
+    }
     if (_drawingRoute) {
       _drawingRoute = false;
       _pickMode = null;
@@ -444,6 +539,10 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   void _toggleMeasurement() {
+    if (!_mapReady) {
+      _showMessage(KurdishText.t('map_unavailable'));
+      return;
+    }
     if (_measuring) {
       _measuring = false;
       _pickMode = null;
@@ -575,10 +674,12 @@ class _MapScreenState extends State<MapScreen> {
         _location.position ?? await Geolocator.getCurrentPosition();
     _followLocation = true;
     if (mounted) setState(() {});
-    await _controller.runJavaScript(
-      'window.followTo(${position.longitude}, ${position.latitude}, '
-      '${_location.heading ?? 0}, ${_threeDimensional ? 60 : 0});',
-    );
+    if (_mapReady) {
+      await _controller.runJavaScript(
+        'window.followTo(${position.longitude}, ${position.latitude}, '
+        '${_location.heading ?? 0}, ${_threeDimensional ? 60 : 0});',
+      );
+    }
   }
 
   Future<void> _openSettings() async {
@@ -654,6 +755,14 @@ class _MapScreenState extends State<MapScreen> {
               onTap: () {
                 Navigator.pop(context);
                 unawaited(_locateMe());
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.content_copy),
+              title: Text(KurdishText.t('copy_coordinates')),
+              onTap: () {
+                Navigator.pop(context);
+                unawaited(_copyCoordinates());
               },
             ),
             ListTile(
@@ -1118,63 +1227,88 @@ class _MapScreenState extends State<MapScreen> {
               child: ColoredBox(
                 color: const Color(0xFF0F1419),
                 child: Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 82,
-                        height: 82,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF1A212B),
-                          borderRadius: BorderRadius.circular(26),
-                          border: Border.all(
-                            color: const Color(0xFF2ECC71),
-                            width: 1.5,
+                  child: _mapLoadFailed
+                      ? Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.wifi_off,
+                                size: 44,
+                                color: Color(0xFFFFC46B),
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                KurdishText.t('map_load_error'),
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 16),
+                              FilledButton.icon(
+                                onPressed: _retryMapLoad,
+                                icon: const Icon(Icons.refresh),
+                                label: Text(KurdishText.t('retry')),
+                              ),
+                            ],
                           ),
+                        )
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 82,
+                              height: 82,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF1A212B),
+                                borderRadius: BorderRadius.circular(26),
+                                border: Border.all(
+                                  color: const Color(0xFF2ECC71),
+                                  width: 1.5,
+                                ),
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(24),
+                                child: Image.asset(
+                                  'assets/app_logo.png',
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 18),
+                            Text(
+                              KurdishText.t('app_name'),
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                            const SizedBox(height: 12),
+                            const SizedBox(
+                              width: 140,
+                              child: LinearProgressIndicator(),
+                            ),
+                            const SizedBox(height: 10),
+                            Text(KurdishText.t('map_loading')),
+                          ],
                         ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(24),
-                          child: Image.asset(
-                            'assets/app_logo.png',
-                            fit: BoxFit.cover,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      Text(
-                        KurdishText.t('app_name'),
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 12),
-                      const SizedBox(
-                        width: 140,
-                        child: LinearProgressIndicator(),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(KurdishText.t('map_loading')),
-                    ],
-                  ),
                 ),
               ),
             ),
           PositionedDirectional(
             top: 84,
             start: 12,
-            end: 12,
+            end: 76,
             child: _buildLocationCard(),
           ),
           if (_navigationTarget != null)
             PositionedDirectional(
               top: 158,
               start: 12,
-              end: 12,
+              end: 76,
               child: _buildNavigationCard(),
             ),
           if (_inspectedPoint != null && _navigationTarget == null)
             PositionedDirectional(
               top: 158,
               start: 12,
-              end: 12,
+              end: 76,
               child: _buildInspectionCard(),
             ),
           PositionedDirectional(
@@ -1182,28 +1316,33 @@ class _MapScreenState extends State<MapScreen> {
             start: 12,
             child: CompassWidget(
               heading: _location.heading,
-              onTap: () => unawaited(
-                _controller.runJavaScript('window.northUp();'),
-              ),
+              onTap: _mapReady
+                  ? () => unawaited(
+                      _controller.runJavaScript('window.northUp();'),
+                    )
+                  : null,
             ),
           ),
           PositionedDirectional(
             top: 12,
             end: 12,
+            child: ActionChip(
+              avatar: Icon(
+                _mapStyle == 'satellite' || _mapStyle == 'hybrid'
+                    ? Icons.satellite_alt
+                    : Icons.map_outlined,
+              ),
+              label: Text(KurdishText.t(_mapStyle)),
+              onPressed: _showMapStylePicker,
+            ),
+          ),
+          PositionedDirectional(
+            top: _navigationTarget != null || _inspectedPoint != null
+                ? 254
+                : 194,
+            end: 12,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                ActionChip(
-                  avatar: Icon(
-                    _mapStyle == 'satellite' || _mapStyle == 'hybrid'
-                        ? Icons.satellite_alt
-                        : Icons.map_outlined,
-                  ),
-                  label: Text(
-                    KurdishText.t(_mapStyle == 'topographic' ? 'topographic' : _mapStyle),
-                  ),
-                  onPressed: _showMapStylePicker,
-                ),
                 TerrainToggle(
                   value: _terrainEnabled,
                   onChanged: (value) {
@@ -1234,58 +1373,25 @@ class _MapScreenState extends State<MapScreen> {
                 ),
                 IconButton.filledTonal(
                   tooltip: KurdishText.t('zoom_in'),
-                  onPressed: () =>
-                      unawaited(_controller.runJavaScript('window.zoomBy(1);')),
+                  onPressed: _mapReady
+                      ? () => unawaited(
+                          _controller.runJavaScript('window.zoomBy(1);'),
+                        )
+                      : null,
                   icon: const Icon(Icons.add),
                 ),
                 IconButton.filledTonal(
                   tooltip: KurdishText.t('zoom_out'),
-                  onPressed: () => unawaited(
-                    _controller.runJavaScript('window.zoomBy(-1);'),
-                  ),
+                  onPressed: _mapReady
+                      ? () => unawaited(
+                          _controller.runJavaScript('window.zoomBy(-1);'),
+                        )
+                      : null,
                   icon: const Icon(Icons.remove),
                 ),
               ],
             ),
           ),
-          if (_showLayerPanel)
-            PositionedDirectional(
-              bottom: 112,
-              start: 12,
-              end: 12,
-              child: LayerPanel(
-                opacity: _opacity,
-                contrast: _contrast,
-                saturation: _saturation,
-                terrainExaggeration: _terrainExaggeration,
-                mapStyle: _mapStyle,
-                onOpacityChanged: (value) {
-                  setState(() => _opacity = value);
-                  _syncMapOptions();
-                  _scheduleSave();
-                },
-                onContrastChanged: (value) {
-                  setState(() => _contrast = value);
-                  _syncMapOptions();
-                  _scheduleSave();
-                },
-                onSaturationChanged: (value) {
-                  setState(() => _saturation = value);
-                  _syncMapOptions();
-                  _scheduleSave();
-                },
-                onTerrainExaggerationChanged: (value) {
-                  setState(() => _terrainExaggeration = value);
-                  _syncMapOptions();
-                  _scheduleSave();
-                },
-                onMapStyleChanged: (value) {
-                  setState(() => _mapStyle = value);
-                  _syncMapOptions();
-                  _scheduleSave();
-                },
-              ),
-            ),
           if (_drawingRoute || _measuring)
             PositionedDirectional(
               bottom: 108,
@@ -1373,16 +1479,6 @@ class _MapScreenState extends State<MapScreen> {
                   ),
                 ],
               ),
-            ),
-            IconButton(
-              tooltip: KurdishText.t('current_location'),
-              onPressed: _locateMe,
-              icon: const Icon(Icons.my_location),
-            ),
-            IconButton(
-              tooltip: KurdishText.t('copy_coordinates'),
-              onPressed: position == null ? null : _copyCoordinates,
-              icon: const Icon(Icons.content_copy),
             ),
           ],
         ),
@@ -1497,9 +1593,7 @@ class _MapScreenState extends State<MapScreen> {
             _toolButton(
               icon: Icons.layers_outlined,
               label: KurdishText.t('layers'),
-              onPressed: () =>
-                  setState(() => _showLayerPanel = !_showLayerPanel),
-              selected: _showLayerPanel,
+              onPressed: _showLayers,
             ),
             _toolButton(
               icon: Icons.add_location_alt_outlined,
@@ -1709,7 +1803,9 @@ class _MapScreenState extends State<MapScreen> {
 <html>
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <link href="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.css" rel="stylesheet">
+  <link href="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.css"
+        rel="stylesheet"
+        onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.2/dist/maplibre-gl.css';">
   <style>
     html, body, #map { width: 100%; height: 100%; margin: 0; padding: 0; background: #18212b; }
     .maplibregl-ctrl-attrib { font-size: 9px; }
@@ -1718,7 +1814,14 @@ class _MapScreenState extends State<MapScreen> {
 </head>
 <body>
 <div id="map"></div>
-<script src="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.js"></script>
+<script>
+window.onerror = function() {
+  try { MapBridge.postMessage(JSON.stringify({type:'error'})); } catch (_) {}
+  return false;
+};
+</script>
+<script src="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.js"
+        onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.2/dist/maplibre-gl.js';"></script>
 <script>
 const empty = {type:'FeatureCollection', features:[]};
 const map = new maplibregl.Map({
@@ -1773,6 +1876,11 @@ map.on('moveend', () => {
     zoom:map.getZoom(),
     pitch:map.getPitch()
   }));
+});
+map.on('error', event => {
+  if (event.sourceId) {
+    try { MapBridge.postMessage(JSON.stringify({type:'tileError'})); } catch (_) {}
+  }
 });
 map.on('click', event => {
   if (!pickMode) {
